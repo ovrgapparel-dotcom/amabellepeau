@@ -392,12 +392,40 @@ https://amabellepeau.vercel.app`;
     },
 
     /**
+     * Resolves merchant metadata dynamically from AdminStore first, falling back to MERCHANT_DIRECTORY.
+     */
+    getMerchantInfo: function(order) {
+      const slug = order && (order.merchantSlug || order.merchantId);
+      const name = order && order.merchant;
+      if (typeof AdminStore !== 'undefined' && typeof AdminStore.getMerchantById === 'function') {
+        const dynamic = AdminStore.getMerchantById(slug) || AdminStore.getMerchantById(name);
+        if (dynamic) {
+          return {
+            id: dynamic.id,
+            name: dynamic.name,
+            owner: dynamic.owner || dynamic.name,
+            phone: dynamic.phone || dynamic.waveNumber || '+225 07 99 10 81 08',
+            email: dynamic.email || ADMIN_EMAIL,
+            commune: dynamic.commune || 'Abidjan'
+          };
+        }
+      }
+      return MERCHANT_DIRECTORY[slug] || {
+        name: name || 'ETS Marie Andrea',
+        owner: name || 'Marie Andrea',
+        phone: '+2250709724096',
+        email: ADMIN_EMAIL,
+        commune: 'Abidjan'
+      };
+    },
+
+    /**
      * ── 2. MERCHANT NOTIFICATIONS (WhatsApp & Email) ──
      */
     buildMerchantWhatsAppMessage: function(order) {
       const statusObj = ORDER_STATUSES[order.orderStatus] || ORDER_STATUSES.payment_received;
       const invoiceUrl = this.getInvoiceUrl(order.id);
-      const merchantObj = MERCHANT_DIRECTORY[order.merchantSlug] || MERCHANT_DIRECTORY['ets-marie-andrea'];
+      const merchantObj = this.getMerchantInfo(order);
 
       return `🚨 *NOUVELLE COMMANDE MARCHAND — AMABELLEPEAU*
 ----------------------------------------
@@ -426,14 +454,14 @@ Merci de lancer le conditionnement du colis dès réception.
     },
 
     buildMerchantWhatsAppUrl: function(order) {
-      const merchantObj = MERCHANT_DIRECTORY[order.merchantSlug] || MERCHANT_DIRECTORY['ets-marie-andrea'];
+      const merchantObj = this.getMerchantInfo(order);
       const phone = (merchantObj.phone || '').replace(/[^0-9]/g, '');
       const msg = this.buildMerchantWhatsAppMessage(order);
       return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
     },
 
     buildMerchantEmailMailto: function(order) {
-      const merchantObj = MERCHANT_DIRECTORY[order.merchantSlug] || MERCHANT_DIRECTORY['ets-marie-andrea'];
+      const merchantObj = this.getMerchantInfo(order);
       const statusObj = ORDER_STATUSES[order.orderStatus] || ORDER_STATUSES.payment_received;
       const invoiceUrl = this.getInvoiceUrl(order.id);
       const subject = `[ALERTE MARCHAND] Nouvelle commande ${order.id} attribuée à ${merchantObj.name}`;

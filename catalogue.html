@@ -2001,106 +2001,7 @@
             </div>
 
             <div class="filter-list brand-list-scroll" id="brandFilterList">
-              <!-- AMABELLEPEAU (Own brand) -->
-              <label class="filter-item brand-item" data-brand="AMABELLEPEAU">
-                <span class="filter-item-label brand-highlight-own">
-                  <input type="checkbox" value="AMABELLEPEAU" class="custom-check brand-checkbox">
-                  <span class="own-brand-dot"></span>
-                  AMABELLEPEAU
-                  <span class="own-brand-tag">Maison</span>
-                </span>
-                <span class="filter-count-badge">5</span>
-              </label>
-
-              <!-- AMAFLEURDEPEAU -->
-              <label class="filter-item brand-item" data-brand="AMAFLEURDEPEAU">
-                <span class="filter-item-label">
-                  <input type="checkbox" value="AMAFLEURDEPEAU" class="custom-check brand-checkbox">
-                  AMAFLEURDEPEAU
-                </span>
-                <span class="filter-count-badge">2</span>
-              </label>
-
-              <!-- AMABELLEBARBE -->
-              <label class="filter-item brand-item" data-brand="AMABELLEBARBE">
-                <span class="filter-item-label">
-                  <input type="checkbox" value="AMABELLEBARBE" class="custom-check brand-checkbox">
-                  AMABELLEBARBE
-                </span>
-                <span class="filter-count-badge">1</span>
-              </label>
-
-              <!-- Botanica Abidjan -->
-              <label class="filter-item brand-item" data-brand="Botanica Abidjan">
-                <span class="filter-item-label">
-                  <input type="checkbox" value="Botanica Abidjan" class="custom-check brand-checkbox">
-                  Botanica Abidjan
-                </span>
-                <span class="filter-count-badge">1</span>
-              </label>
-
-              <!-- Ivoire Nature -->
-              <label class="filter-item brand-item" data-brand="Ivoire Nature">
-                <span class="filter-item-label">
-                  <input type="checkbox" value="Ivoire Nature" class="custom-check brand-checkbox">
-                  Ivoire Nature
-                </span>
-                <span class="filter-count-badge">1</span>
-              </label>
-
-              <!-- Pureté Tropicale -->
-              <label class="filter-item brand-item" data-brand="Pureté Tropicale">
-                <span class="filter-item-label">
-                  <input type="checkbox" value="Pureté Tropicale" class="custom-check brand-checkbox">
-                  Pureté Tropicale
-                </span>
-                <span class="filter-count-badge">1</span>
-              </label>
-
-              <!-- Secret de Reine -->
-              <label class="filter-item brand-item" data-brand="Secret de Reine">
-                <span class="filter-item-label">
-                  <input type="checkbox" value="Secret de Reine" class="custom-check brand-checkbox">
-                  Secret de Reine
-                </span>
-                <span class="filter-count-badge">1</span>
-              </label>
-
-              <!-- Baobab & Karité -->
-              <label class="filter-item brand-item" data-brand="Baobab & Karité">
-                <span class="filter-item-label">
-                  <input type="checkbox" value="Baobab & Karité" class="custom-check brand-checkbox">
-                  Baobab & Karité
-                </span>
-                <span class="filter-count-badge">3</span>
-              </label>
-
-              <!-- Nectar d'Ébène -->
-              <label class="filter-item brand-item" data-brand="Nectar d'Ébène">
-                <span class="filter-item-label">
-                  <input type="checkbox" value="Nectar d'Ébène" class="custom-check brand-checkbox">
-                  Nectar d'Ébène
-                </span>
-                <span class="filter-count-badge">2</span>
-              </label>
-
-              <!-- Savonnerie du Banco -->
-              <label class="filter-item brand-item" data-brand="Savonnerie du Banco">
-                <span class="filter-item-label">
-                  <input type="checkbox" value="Savonnerie du Banco" class="custom-check brand-checkbox">
-                  Savonnerie du Banco
-                </span>
-                <span class="filter-count-badge">4</span>
-              </label>
-
-              <!-- Essence d'Assinie -->
-              <label class="filter-item brand-item" data-brand="Essence d'Assinie">
-                <span class="filter-item-label">
-                  <input type="checkbox" value="Essence d'Assinie" class="custom-check brand-checkbox">
-                  Essence d'Assinie
-                </span>
-                <span class="filter-count-badge">2</span>
-              </label>
+              <!-- Dynamique via renderBrandFilters() -->
             </div>
           </div>
         </div>
@@ -3004,6 +2905,71 @@
     }
 
     // ── 5. FILTER & SORT CORE ───────────────────────────────────────
+    function escHtmlCat(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderBrandFilters() {
+      const listEl = document.getElementById('brandFilterList');
+      if (!listEl) return;
+      const allProds = getProductsList();
+      const brandMap = new Map();
+
+      const ownBrands = ['AMABELLEPEAU', 'AMAFLEURDEPEAU', 'AMABELLEBARBE'];
+      ownBrands.forEach(ob => brandMap.set(ob.toLowerCase(), { label: ob, count: 0, isOwn: true, slugs: [ob.toLowerCase()] }));
+
+      if (typeof AdminStore !== 'undefined' && typeof AdminStore.getMerchants === 'function') {
+        AdminStore.getMerchants().filter(m => m.status === 'approved').forEach(m => {
+          const name = (m.name || '').trim();
+          if (!name) return;
+          const key = name.toLowerCase();
+          const slug = (m.slug || String(m.id || '').replace(/^merch-/, '')).toLowerCase();
+          if (!brandMap.has(key)) {
+            brandMap.set(key, { label: name, count: 0, isOwn: !!m.isOfficial, slugs: slug ? [slug] : [] });
+          } else if (slug && !brandMap.get(key).slugs.includes(slug)) {
+            brandMap.get(key).slugs.push(slug);
+          }
+        });
+      }
+
+      allProds.forEach(p => {
+        const displayName = (p.merchant || p.brand || 'AMABELLEPEAU').trim();
+        const bKey = (p.brand || displayName).trim().toLowerCase();
+        const mKey = displayName.toLowerCase();
+        const pmId = (p.merchantId || '').toLowerCase();
+
+        // Count into existing entry matching brand, merchant, or merchantId slug
+        let matched = false;
+        for (const [k, entry] of brandMap.entries()) {
+          if (k === mKey || k === bKey || (pmId && entry.slugs.includes(pmId))) {
+            entry.count += 1;
+            matched = true;
+          }
+        }
+        if (!matched) {
+          brandMap.set(mKey, { label: displayName, count: 1, isOwn: ownBrands.includes(displayName.toUpperCase()), slugs: pmId ? [pmId] : [] });
+        }
+      });
+
+      const entries = Array.from(brandMap.values()).filter(e => e.count > 0 || e.isOwn);
+      const selectedLower = (state.selectedBrands || []).map(x => String(x).toLowerCase());
+      const searchQ = (els.brandSearchInput ? els.brandSearchInput.value : '').toLowerCase().trim();
+
+      listEl.innerHTML = entries.map(entry => {
+        const isChecked = selectedLower.some(sb => sb === entry.label.toLowerCase() || entry.slugs.includes(sb));
+        const visible = !searchQ || entry.label.toLowerCase().includes(searchQ);
+        return '<label class="filter-item brand-item" data-brand="' + escHtmlCat(entry.label) + '" style="display:' + (visible ? 'flex' : 'none') + ';">' +
+          '<span class="filter-item-label ' + (entry.isOwn ? 'brand-highlight-own' : '') + '">' +
+            '<input type="checkbox" value="' + escHtmlCat(entry.label) + '" class="custom-check brand-checkbox" ' + (isChecked ? 'checked' : '') + '>' +
+            (entry.isOwn ? '<span class="own-brand-dot"></span>' : '') +
+            escHtmlCat(entry.label) +
+            (entry.isOwn ? ' <span class="own-brand-tag">Maison</span>' : '') +
+          '</span>' +
+          '<span class="filter-count-badge">' + entry.count + '</span>' +
+        '</label>';
+      }).join('');
+    }
+
     function getFilteredProducts() {
       const all = getProductsList();
       return all.filter(prod => {
@@ -3038,10 +3004,17 @@
           if (!matchesCat) return false;
         }
 
-        // Brand filter
+        // Brand / Merchant filter
         if (state.selectedBrands && state.selectedBrands.length > 0) {
           const pBrand = (prod.brand || '').toLowerCase();
-          const hasMatch = state.selectedBrands.some(b => pBrand.includes(b.toLowerCase()) || b.toLowerCase().includes(pBrand));
+          const pMerch = (prod.merchant || '').toLowerCase();
+          const pMId   = (prod.merchantId || '').toLowerCase().replace(/^merch-/, '');
+          const hasMatch = state.selectedBrands.some(b => {
+            const bl = b.toLowerCase();
+            return (pBrand && (pBrand.includes(bl) || bl.includes(pBrand))) ||
+                   (pMerch && (pMerch.includes(bl) || bl.includes(pMerch))) ||
+                   (pMId && (pMId === bl || bl.includes(pMId)));
+          });
           if (!hasMatch) return false;
         }
 
@@ -3193,7 +3166,7 @@
             <div class="product-card-body">
               <div class="product-brand-tag">
                 <span class="brand-dot"></span>
-                ${product.brand || 'AMABELLEPEAU'}
+                ${product.merchant || product.brand || 'AMABELLEPEAU'}
               </div>
               <h3 class="product-title" title="${product.name}">
                 <a href="produit.html?id=${product.id}" style="color: inherit; text-decoration: none;">${product.name}</a>
@@ -3556,14 +3529,27 @@
         if (rad) rad.checked = true;
       }
 
-      // Brand (?marque=amabellepeau)
-      const brandParam = params.get('marque') || params.get('brand');
+      // Brand or Merchant (?marque=amabellepeau or ?merchant=ets-marie-andrea)
+      const brandParam = params.get('marque') || params.get('brand') || params.get('merchant');
       if (brandParam) {
-        const all = getProductsList();
-        const found = all.find(p => (p.brand || '').toLowerCase().includes(brandParam.toLowerCase()));
-        const bName = found ? found.brand : brandParam;
-        state.selectedBrands = [bName];
-        const chk = document.querySelector(`.brand-checkbox[value="${bName}"]`);
+        let resolvedName = brandParam;
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.getMerchantById === 'function') {
+          const m = AdminStore.getMerchantById(brandParam);
+          if (m && m.name) resolvedName = m.name;
+        }
+        if (resolvedName === brandParam) {
+          const all = getProductsList();
+          const bl = brandParam.toLowerCase();
+          const found = all.find(p =>
+            (p.brand || '').toLowerCase().includes(bl) ||
+            (p.merchant || '').toLowerCase().includes(bl) ||
+            (p.merchantId || '').toLowerCase().replace(/^merch-/, '') === bl
+          );
+          if (found) resolvedName = found.merchant || found.brand;
+        }
+        state.selectedBrands = [resolvedName];
+        renderBrandFilters();
+        const chk = document.querySelector(`.brand-checkbox[value="${resolvedName.replace(/"/g, '\\"')}"]`);
         if (chk) chk.checked = true;
       }
 
@@ -3908,6 +3894,7 @@
 
       // 2. Read URL params (category, search, brand, sort)
       try {
+        renderBrandFilters();
         readURLParams();
       } catch (err) {
         console.warn('readURLParams warning:', err);
@@ -3926,12 +3913,15 @@
           console.warn('setupEventListeners warning:', err);
         }
 
-        // Listen for IndexedDB high-res media cache readiness
+        // Listen for IndexedDB high-res media cache readiness & live sync updates
         window.addEventListener('abp_storage_ready', () => {
-          try { renderCatalogue(); } catch(e){}
+          try { renderBrandFilters(); renderCatalogue(); } catch(e){}
         });
         window.addEventListener('abp_products_updated', () => {
-          try { renderCatalogue(); } catch(e){}
+          try { renderBrandFilters(); renderCatalogue(); } catch(e){}
+        });
+        window.addEventListener('abp_merchants_updated', () => {
+          try { renderBrandFilters(); renderCatalogue(); } catch(e){}
         });
 
         // Initialize Cart badge

@@ -453,16 +453,40 @@ const DEFAULT_ORDERS = [
 
 const AdminStore = {
   // ── Merchants ──
-  getMerchants: function() {
-    let list = null;
+  MERCHANTS_KEY: 'abp_admin_merchants',
+  DELETED_MERCHANTS_KEY: 'abp_deleted_merchants_v1',
+
+  getDeletedMerchantIds: function() {
     try {
-      const s = localStorage.getItem('abp_admin_merchants');
+      const s = localStorage.getItem(this.DELETED_MERCHANTS_KEY);
       if (s) {
         const parsed = JSON.parse(s);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          list = DEFAULT_MERCHANTS.map(defM => {
+        if (Array.isArray(parsed)) return parsed.map(String);
+      }
+    } catch(e) {}
+    return [];
+  },
+
+  _slugify: function(str) {
+    return String(str || '').toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  },
+
+  getMerchants: function() {
+    let list = null;
+    const deletedIds = this.getDeletedMerchantIds();
+    try {
+      const s = localStorage.getItem(this.MERCHANTS_KEY);
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) {
+          const activeDefaults = DEFAULT_MERCHANTS.filter(defM =>
+            !deletedIds.includes(String(defM.id)) && !deletedIds.includes(String(defM.slug))
+          );
+          list = activeDefaults.map(defM => {
             const saved = parsed.find(sm => sm.id === defM.id || sm.slug === defM.slug);
-            if (!saved) return defM;
+            if (!saved) return { ...defM };
             return {
               ...defM,
               ...saved,
@@ -471,14 +495,19 @@ const AdminStore = {
               desc: saved.desc || defM.desc
             };
           });
-          const customMerchants = parsed.filter(pm => !DEFAULT_MERCHANTS.some(dm => dm.id === pm.id));
+          const customMerchants = parsed.filter(pm =>
+            !deletedIds.includes(String(pm.id)) &&
+            !DEFAULT_MERCHANTS.some(dm => dm.id === pm.id || dm.slug === pm.slug)
+          );
           list = [...list, ...customMerchants];
         }
       }
     } catch(e){}
 
-    if (!list || list.length === 0) {
-      list = DEFAULT_MERCHANTS;
+    if (!list) {
+      list = DEFAULT_MERCHANTS.filter(defM =>
+        !deletedIds.includes(String(defM.id)) && !deletedIds.includes(String(defM.slug))
+      ).map(m => ({ ...m }));
       this.saveMerchants(list);
     }
 
@@ -500,13 +529,63 @@ const AdminStore = {
   getMerchantById: function(idOrSlug) {
     if (!idOrSlug) return null;
     const all = this.getMerchants();
-    const clean = String(idOrSlug).toLowerCase().trim();
-    return all.find(m => 
-      m.id === idOrSlug || 
-      m.slug === clean || 
-      (m.id && m.id.toLowerCase().replace('merch-', '') === clean) ||
-      (m.name && m.name.toLowerCase().includes(clean.replace(/-/g, ' ')))
-    ) || null;
+    const raw = String(idOrSlug).trim();
+    const clean = this._slugify(raw);
+
+    // 1. Exact ID or exact slug match
+    let found = all.find(m =>
+      m.id === raw ||
+      (m.slug && m.slug.toLowerCase() === raw.toLowerCase()) ||
+      (m.id && m.id.toLowerCase().replace(/^merch-/, '') === clean) ||
+      (m.slug && this._slugify(m.slug) === clean) ||
+      (m.name && this._slugify(m.name) === clean)
+    );
+    if (found) return found;
+
+    // 2. Partial fallback only for multi-char clean tokens
+    if (clean.length >= 4) {
+      found = all.find(m => m.name && this._slugify(m.name).includes(clean));
+    }
+    return found || null;
+  },
+
+  /** Returns all products from ProductStore belonging to a merchant */
+  getProductsForMerchant: function(merchantOrId) {
+    if (typeof ProductStore === 'undefined') return [];
+    const m = (typeof merchantOrId === 'object' && merchantOrId) ? merchantOrId : this.getMerchantById(merchantOrId);
+    if (!m) return [];
+
+    const allProducts = ProductStore.getAll();
+    const mId = String(m.id || '').toLowerCase();
+    const mIdBare = mId.replace(/^merch-/, '');
+    const mSlug = String(m.slug || '').toLowerCase();
+    const mName = String(m.name || '').toLowerCase().trim();
+    const mSlugNorm = this._slugify(m.name);
+
+    return allProducts.filter(p => {
+      const pMId = String(p.merchantId || '').toLowerCase().trim();
+      const pMerch = String(p.merchant || '').toLowerCase().trim();
+      const pBrand = String(p.brand || '').toLowerCase().trim();
+
+      if (pMId && (pMId === mId || pMId === mIdBare || pMId === mSlug || pMId === mSlugNorm)) return true;
+      if (pMerch && (pMerch === mName || this._slugify(pMerch) === mSlug || this._slugify(pMerch) === mSlugNorm)) return true;
+
+      // Official brand mappings
+      if (mSlug === 'ets-marie-andrea' && (pBrand === 'amabellepeau' || pMerch.includes('marie andrea'))) return true;
+      if (mSlug === 'amabellebarbe' && pBrand === 'amabellebarbe') return true;
+      if (mSlug === 'amafleurdepeau' && pBrand === 'amafleurdepeau') return true;
+      return false;
+    });
+  },
+
+  /** Returns live product count for a merchant (falls back to stored productsCount if ProductStore unavailable) */
+  getMerchantProductCount: function(merchantOrId) {
+    const m = (typeof merchantOrId === 'object' && merchantOrId) ? merchantOrId : this.getMerchantById(merchantOrId);
+    if (!m) return 0;
+    if (typeof ProductStore !== 'undefined') {
+      return this.getProductsForMerchant(m).length;
+    }
+    return Number(m.productsCount) || 0;
   },
 
   saveMerchants: function(data) {
@@ -524,9 +603,9 @@ const AdminStore = {
           }
           return out;
         });
-        ABPStorage.safeSetItem('abp_admin_merchants', JSON.stringify(slimMerch));
+        ABPStorage.safeSetItem(this.MERCHANTS_KEY, JSON.stringify(slimMerch));
       } else {
-        localStorage.setItem('abp_admin_merchants', JSON.stringify(data));
+        localStorage.setItem(this.MERCHANTS_KEY, JSON.stringify(data));
       }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('abp_merchants_updated', { detail: data }));
@@ -538,9 +617,20 @@ const AdminStore = {
 
   addMerchant: function(m) {
     const list = this.getMerchants();
-    if (!m.id) m.id = 'merch-' + Date.now();
-    if (!m.slug) m.slug = (m.name || 'marchand').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    m.joinedDate = 'Aujourd’hui';
+    if (!m.id) m.id = 'merch-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+    if (!m.slug) m.slug = this._slugify(m.name || 'marchand') || ('marchand-' + Date.now());
+    if (list.some(x => x.slug === m.slug)) {
+      m.slug = m.slug + '-' + String(Date.now()).slice(-4) + Math.random().toString(36).slice(2, 4);
+    }
+    m.joinedDate = m.joinedDate || 'Aujourd’hui';
+    m.status = m.status || 'approved';
+
+    // Un-delete if previously removed
+    try {
+      const deleted = this.getDeletedMerchantIds().filter(d => d !== String(m.id) && d !== String(m.slug));
+      localStorage.setItem(this.DELETED_MERCHANTS_KEY, JSON.stringify(deleted));
+    } catch(e) {}
+
     if (m.logo && m.logo.startsWith('data:') && typeof ABPStorage !== 'undefined') {
       ABPStorage.setImage('merch_logo_' + m.id, m.logo);
     }
@@ -556,29 +646,72 @@ const AdminStore = {
     const list = this.getMerchants();
     const idx = list.findIndex(m => m.id === id || m.slug === id);
     if (idx !== -1) {
-      const targetId = list[idx].id;
+      const prev = list[idx];
+      const targetId = prev.id;
       if (data.logo && data.logo.startsWith('data:') && typeof ABPStorage !== 'undefined') {
         ABPStorage.setImage('merch_logo_' + targetId, data.logo);
       }
       if (data.banner && data.banner.startsWith('data:') && typeof ABPStorage !== 'undefined') {
         ABPStorage.setImage('merch_banner_' + targetId, data.banner);
       }
-      list[idx] = { ...list[idx], ...data };
+      list[idx] = { ...prev, ...data };
+      const updated = list[idx];
       this.saveMerchants(list);
-      return list[idx];
+
+      // Cascade merchant rename onto linked products in ProductStore so cards stay synced
+      if (data.name && data.name !== prev.name && typeof ProductStore !== 'undefined') {
+        try {
+          const allProducts = ProductStore.getAll();
+          let changed = false;
+          const prevSlug = String(prev.slug || '').toLowerCase();
+          const prevName = String(prev.name || '').toLowerCase();
+          const prevBare = String(prev.id || '').replace(/^merch-/, '').toLowerCase();
+          allProducts.forEach(p => {
+            const pMId = String(p.merchantId || '').toLowerCase();
+            const pMerch = String(p.merchant || '').toLowerCase();
+            if (pMId === prevSlug || pMId === prevBare || pMId === String(prev.id).toLowerCase() || pMerch === prevName) {
+              if (!p.brand || p.brand.toLowerCase() === prevName) {
+                p.brand = data.name;
+              }
+              p.merchant = data.name;
+              changed = true;
+            }
+          });
+          if (changed) {
+            ProductStore.save(allProducts);
+          }
+        } catch(e) {
+          console.warn('Could not cascade merchant name to products:', e);
+        }
+      }
+
+      return updated;
     }
     return null;
   },
+
   updateMerchantStatus: function(id, status) {
     const list = this.getMerchants();
-    const item = list.find(m => m.id === id);
+    const item = list.find(m => m.id === id || m.slug === id);
     if (item) {
       item.status = status;
       this.saveMerchants(list);
+      return item;
     }
+    return null;
   },
+
   deleteMerchant: function(id) {
-    let list = this.getMerchants().filter(m => m.id !== id);
+    const listAll = this.getMerchants();
+    const target = listAll.find(m => m.id === id || m.slug === id);
+    try {
+      const deleted = this.getDeletedMerchantIds();
+      if (!deleted.includes(String(id))) deleted.push(String(id));
+      if (target && target.slug && !deleted.includes(String(target.slug))) deleted.push(String(target.slug));
+      localStorage.setItem(this.DELETED_MERCHANTS_KEY, JSON.stringify(deleted));
+    } catch(e) {}
+
+    let list = listAll.filter(m => m.id !== id && m.slug !== id);
     this.saveMerchants(list);
     return list;
   },

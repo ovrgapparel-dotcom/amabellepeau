@@ -757,7 +757,26 @@
         grid-template-columns: 1fr;
       }
       .checkout-main-panel {
-        padding: var(--space-5);
+        padding: var(--space-4);
+      }
+      .step-bubble {
+        width: 34px;
+        height: 34px;
+        font-size: 13px;
+      }
+      .step-buttons-row {
+        flex-direction: column-reverse;
+        gap: 10px;
+      }
+      .step-buttons-row .btn {
+        width: 100%;
+        justify-content: center;
+      }
+      .payment-modal-box {
+        max-width: calc(100vw - 24px);
+        padding: 20px 16px;
+        max-height: 92vh;
+        overflow-y: auto;
       }
     }
   </style>

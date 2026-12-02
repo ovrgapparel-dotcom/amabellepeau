@@ -925,10 +925,12 @@
       document.getElementById('custAddress').textContent = `📍 ${order.address || order.commune || 'Abidjan'}`;
       document.getElementById('custDelivery').textContent = `🚚 Mode : ${order.deliveryMethod || 'Livraison Standard'}`;
 
-      // Merchant info
-      const merchantObj = (typeof OrderInvoiceEngine !== 'undefined' && OrderInvoiceEngine.MERCHANTS[order.merchantSlug])
-        ? OrderInvoiceEngine.MERCHANTS[order.merchantSlug]
-        : { name: order.merchant || 'ETS Marie Andrea', phone: '+225 07 09 72 40 96', commune: 'Cocody Riviera 3, Abidjan' };
+      // Merchant info (dynamic via OrderInvoiceEngine.getMerchantInfo -> AdminStore)
+      const merchantObj = (typeof OrderInvoiceEngine !== 'undefined' && typeof OrderInvoiceEngine.getMerchantInfo === 'function')
+        ? OrderInvoiceEngine.getMerchantInfo(order)
+        : ((typeof OrderInvoiceEngine !== 'undefined' && OrderInvoiceEngine.MERCHANTS[order.merchantSlug])
+            ? OrderInvoiceEngine.MERCHANTS[order.merchantSlug]
+            : { name: order.merchant || 'ETS Marie Andrea', phone: '+225 07 09 72 40 96', commune: 'Cocody Riviera 3, Abidjan' });
 
       document.getElementById('merchantName').textContent = merchantObj.name;
       document.getElementById('merchantContact').textContent = `📞 ${merchantObj.phone}`;

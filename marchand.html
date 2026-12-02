@@ -199,9 +199,22 @@
     .back-link:hover { color: white; }
 
     @media (max-width: 640px) {
+      .merchant-hero { padding: 28px 0; }
       .merchant-hero-inner { flex-direction: column; text-align: center; }
-      .merchant-hero-stats { justify-content: center; }
+      .merchant-hero-name { font-size: 1.5rem; }
+      .merchant-hero-stats { justify-content: center; flex-wrap: wrap; gap: 16px; }
       .back-link { justify-content: center; }
+      .products-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+      .mp-card-body { padding: 10px; }
+      .mp-card-name { font-size: 13px; line-height: 1.3; }
+      .mp-card-price { font-size: 14px; margin-bottom: 8px; }
+      .mp-card-btn { padding: 8px 6px; font-size: 12px; }
+    }
+    @media (max-width: 350px) {
+      .products-grid { grid-template-columns: 1fr; }
     }
   </style>
   <link rel="manifest" href="/manifest.json">
@@ -411,132 +424,225 @@
     }
   };
 
-  // ── Read URL param ──
-  var slug = new URLSearchParams(window.location.search).get('id') || 'ets-marie-andrea';
-  var m = MERCHANTS[slug] || MERCHANTS['ets-marie-andrea'] || MERCHANTS['maison-botanique'];
+  // ── Read URL param & dynamic sync helpers ──
+  var activeMerchant = null;
 
-  // Look up also in AdminStore for dynamic/uploaded merchant data
-  if (typeof AdminStore !== 'undefined') {
-    var adminMerchants = AdminStore.getMerchants();
-    var foundAdmin = adminMerchants.find(function(x) {
-      return x.slug === slug || 
-             x.id === slug || 
-             (x.id && x.id.replace('merch-', '') === slug) ||
-             (x.name && x.name.toLowerCase().includes(slug.replace(/-/g, ' ')));
+  function escHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function hydrateIdbMedia(container) {
+    if (typeof ABPStorage === 'undefined' || typeof ABPStorage.resolveImage !== 'function') return;
+    (container || document).querySelectorAll('img[data-idb-src]').forEach(function(img) {
+      var ref = img.getAttribute('data-idb-src');
+      if (!ref) return;
+      ABPStorage.resolveImage(ref).then(function(url) {
+        if (url) img.src = url;
+      }).catch(function() {});
     });
-    if (foundAdmin) {
-      m = Object.assign({}, m, foundAdmin);
-    }
   }
 
-  // Populate hero with Banner & Logo if available
-  var heroEl = document.querySelector('.merchant-hero');
-  if (heroEl && m.banner) {
-    heroEl.style.background = "linear-gradient(rgba(13, 26, 13, 0.82), rgba(27, 77, 30, 0.88)), url('" + m.banner + "') center/cover no-repeat";
-  }
-
-  var avatarEl = document.getElementById('merchantAvatar');
-  if (m.logo) {
-    avatarEl.innerHTML = '<img src="' + m.logo + '" alt="' + m.name + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;border:3px solid var(--color-gold,#C9A84C);">';
-    avatarEl.style.background = 'transparent';
-  } else {
-    avatarEl.textContent = m.initials || 'MA';
-    avatarEl.style.background = m.gradient || 'linear-gradient(135deg, #1B4D1E, #2D6B32)';
-  }
-
-  document.getElementById('merchantName').textContent      = m.name;
-  document.getElementById('merchantCategory').textContent  = m.category;
-  document.getElementById('merchantDesc').textContent      = m.desc;
-  document.getElementById('merchantRating').textContent    = m.rating || '★ 4.9';
-  document.getElementById('merchantReviews').textContent   = m.reviews || '120';
-  document.getElementById('merchantProducts').textContent  = m.products || '15';
-  document.getElementById('productsHeading').textContent   = 'Produits de ' + m.name;
-  document.title = m.name + ' — AMABELLEPEAU';
-
-  // ── Render product cards (with real images from ProductStore) ──
-  var grid = document.getElementById('productsGrid');
-
-  // Try to enrich merchant items from ProductStore
   function enrichItems(items) {
+    if (!Array.isArray(items) || !items.length) return [];
     if (typeof ProductStore === 'undefined') return items;
-    if (slug === 'ets-marie-andrea') {
-      var etsItems = ProductStore.getAll().filter(function(p) { return p.merchant === 'ETS Marie Andrea'; });
-      if (etsItems.length > 0) return etsItems;
-    } else if (slug === 'amabellebarbe') {
-      var barbeItems = ProductStore.getAll().filter(function(p) { return p.brand === 'AMABELLEBARBE'; });
-      if (barbeItems.length > 0) return barbeItems;
-    } else if (slug === 'amafleurdepeau') {
-      var fleurItems = ProductStore.getAll().filter(function(p) { return p.brand === 'AMAFLEURDEPEAU'; });
-      if (fleurItems.length > 0) return fleurItems;
-    }
     return items.map(function(item) {
       var storeProduct = ProductStore.getById(item.id);
       if (storeProduct) {
-        return {
-          id: storeProduct.id,
-          name: storeProduct.name,
-          price: storeProduct.price,
-          image: storeProduct.image,
-          vertus: storeProduct.vertus
-        };
+        return storeProduct;
       }
       return item;
     });
   }
 
-  var enrichedItems = enrichItems(m.items);
+  function renderMerchantStorefront() {
+    var slug = new URLSearchParams(window.location.search).get('id') || 'ets-marie-andrea';
+    var staticPreset = MERCHANTS[slug] || null;
+    var foundAdmin = (typeof AdminStore !== 'undefined' && typeof AdminStore.getMerchantById === 'function')
+      ? AdminStore.getMerchantById(slug)
+      : null;
 
-  grid.innerHTML = enrichedItems.map(function(item) {
-    var imgHtml = item.image
-      ? '<img src="' + item.image + '" alt="' + item.name + '" style="width:100%;height:100%;object-fit:cover;display:block;">'
-      : '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:3rem;background:#1B4D1E;">🌿</div>';
-    var formattedPrice = new Intl.NumberFormat('fr-FR').format(item.price) + ' XOF';
-    return [
-      '<div class="mp-card" onclick="window.location.href=\'produit.html?id=' + item.id + '\'">',
-        '<div class="mp-card-img" style="padding:0;overflow:hidden;">' + imgHtml + '</div>',
-        '<div class="mp-card-body">',
-          '<div class="mp-card-name">' + item.name + '</div>',
-          (item.vertus ? '<div style="font-size:11px;color:#666;line-height:1.4;margin-bottom:6px;">' + item.vertus.substring(0,80) + '…</div>' : ''),
-          '<div class="mp-card-price">' + formattedPrice + '</div>',
-          '<button class="mp-card-btn" onclick="event.stopPropagation(); addProductToCart(\'' + item.name.replace(/'/g, "\\'") + '\',' + item.price + ',\'' + (item.id || '') + '\')">',
-            '🛒 Ajouter au panier',
-          '</button>',
-        '</div>',
-      '</div>'
-    ].join('');
-  }).join('');
+    var grid = document.getElementById('productsGrid');
+    if (!foundAdmin && !staticPreset) {
+      document.getElementById('merchantName').textContent = 'Boutique introuvable';
+      document.getElementById('merchantCategory').textContent = 'AMABELLEPEAU';
+      document.getElementById('merchantDesc').textContent = 'Cette boutique n\'existe pas ou a été retirée du catalogue.';
+      document.getElementById('merchantProducts').textContent = '0';
+      document.getElementById('productsHeading').textContent = 'Catalogue boutique';
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:48px 16px;background:#fff;border-radius:16px;border:1px solid #E8E0D0;">' +
+        '<div style="font-size:2.5rem;margin-bottom:12px;">🏪</div>' +
+        '<h3 style="margin-bottom:8px;">Boutique introuvable</h3>' +
+        '<p style="color:#666;margin-bottom:20px;">Découvrez nos autres marques et savonneries vérifiées sur AMABELLEPEAU.</p>' +
+        '<a href="index.html#marchands" class="mp-card-btn" style="display:inline-block;width:auto;padding:12px 24px;text-decoration:none;">Voir tous les marchands</a>' +
+      '</div>';
+      return;
+    }
 
-  // Show contact info if available
-  if (m.contact) {
-    var contactEl = document.getElementById('merchantContact');
-    if (contactEl) contactEl.textContent = m.contact;
+    if (foundAdmin && foundAdmin.status === 'suspended') {
+      document.getElementById('merchantName').textContent = foundAdmin.name || 'Boutique suspendue';
+      document.getElementById('merchantCategory').textContent = 'Boutique temporairement indisponible';
+      document.getElementById('merchantDesc').textContent = 'Cette boutique est actuellement en pause administrative.';
+      document.getElementById('merchantProducts').textContent = '0';
+      document.getElementById('productsHeading').textContent = 'Catalogue temporairement indisponible';
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:48px 16px;background:#fff;border-radius:16px;border:1px solid #E8E0D0;">' +
+        '<div style="font-size:2.5rem;margin-bottom:12px;">⏸️</div>' +
+        '<h3 style="margin-bottom:8px;">Boutique temporairement suspendue</h3>' +
+        '<p style="color:#666;margin-bottom:20px;">Explorez l\'ensemble du catalogue AMABELLEPEAU en attendant la réouverture.</p>' +
+        '<a href="catalogue.html" class="mp-card-btn" style="display:inline-block;width:auto;padding:12px 24px;text-decoration:none;">Parcourir le catalogue</a>' +
+      '</div>';
+      return;
+    }
+
+    var m = Object.assign({}, staticPreset || {}, foundAdmin || {});
+    if (foundAdmin) {
+      m.category = [foundAdmin.category, foundAdmin.commune].filter(Boolean).join(' · ') || (staticPreset && staticPreset.category) || 'Boutique Partenaire';
+      m.desc = foundAdmin.desc || foundAdmin.description || (staticPreset && staticPreset.desc) || 'Boutique officielle partenaire AMABELLEPEAU.';
+      if (!staticPreset) {
+        m.items = [];
+      }
+    }
+    if (!m.initials) {
+      m.initials = m.avatar || String(m.name || 'M').replace(/[^A-Za-zÀ-ÿ0-9 ]/g, '').trim().split(/\s+/).map(function(w) { return w[0]; }).join('').slice(0, 2).toUpperCase() || 'M';
+    }
+    activeMerchant = m;
+
+    // Populate hero with Banner & Logo (supporting IndexedDB idb: refs)
+    var heroEl = document.querySelector('.merchant-hero');
+    if (heroEl && m.banner) {
+      if (String(m.banner).startsWith('idb:') && typeof ABPStorage !== 'undefined' && typeof ABPStorage.resolveImage === 'function') {
+        ABPStorage.resolveImage(m.banner).then(function(url) {
+          if (url) {
+            heroEl.style.background = "linear-gradient(rgba(13, 26, 13, 0.82), rgba(27, 77, 30, 0.88)), url('" + url + "') center/cover no-repeat";
+          }
+        }).catch(function() {});
+      } else {
+        heroEl.style.background = "linear-gradient(rgba(13, 26, 13, 0.82), rgba(27, 77, 30, 0.88)), url('" + m.banner + "') center/cover no-repeat";
+      }
+    }
+
+    var avatarEl = document.getElementById('merchantAvatar');
+    if (m.logo) {
+      var isIdbLogo = String(m.logo).startsWith('idb:');
+      avatarEl.innerHTML = '<img src="' + (isIdbLogo ? 'assets/icons/brand-logo.png' : escHtml(m.logo)) + '" ' + (isIdbLogo ? 'data-idb-src="' + escHtml(m.logo) + '"' : '') + ' alt="' + escHtml(m.name) + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;border:3px solid var(--color-gold,#C9A84C);">';
+      avatarEl.style.background = 'transparent';
+      hydrateIdbMedia(avatarEl);
+    } else {
+      avatarEl.textContent = m.initials || 'M';
+      avatarEl.style.background = m.gradient || 'linear-gradient(135deg, #1B4D1E, #2D6B32)';
+    }
+
+    document.getElementById('merchantName').textContent     = m.name;
+    document.getElementById('merchantCategory').textContent = m.category || 'Boutique Partenaire';
+    document.getElementById('merchantDesc').textContent     = m.desc || '';
+    document.getElementById('merchantRating').textContent   = '★ ' + Number(m.rating || 5.0).toFixed(1);
+    document.getElementById('merchantReviews').textContent  = m.reviews != null ? String(m.reviews) : '0';
+    document.getElementById('productsHeading').textContent  = 'Produits de ' + m.name;
+    document.title = m.name + ' — AMABELLEPEAU';
+
+    // Resolve merchant products directly from ProductStore/AdminStore, falling back only to preset items for built-in defaults
+    var items = [];
+    if (typeof AdminStore !== 'undefined' && typeof AdminStore.getProductsForMerchant === 'function') {
+      items = AdminStore.getProductsForMerchant(m);
+    }
+    if (!items.length && Array.isArray(m.items) && m.items.length) {
+      items = enrichItems(m.items);
+    }
+
+    document.getElementById('merchantProducts').textContent = String(items.length || m.products || 0);
+
+    if (!items.length) {
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:48px 16px;background:#fff;border-radius:16px;border:1px solid #E8E0D0;">' +
+        '<div style="font-size:2.5rem;margin-bottom:12px;">🧴</div>' +
+        '<h3 style="margin-bottom:8px;">Aucun produit publié pour le moment</h3>' +
+        '<p style="color:#666;margin-bottom:20px;">Cette boutique prépare ses prochains articles.</p>' +
+        '<a href="catalogue.html" class="mp-card-btn" style="display:inline-block;width:auto;padding:12px 24px;text-decoration:none;">Voir le catalogue complet</a>' +
+      '</div>';
+      return;
+    }
+
+    grid.innerHTML = items.map(function(item) {
+      var rawImg = item.image || '';
+      var isIdbImg = String(rawImg).startsWith('idb:');
+      var imgHtml = rawImg
+        ? '<img src="' + (isIdbImg ? 'assets/images/products/savon-henne-curcuma.jpg' : escHtml(rawImg)) + '" ' + (isIdbImg ? 'data-idb-src="' + escHtml(rawImg) + '"' : '') + ' alt="' + escHtml(item.name) + '" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.src=\'assets/images/products/savon-henne-curcuma.jpg\'">'
+        : '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:3rem;background:#1B4D1E;">🌿</div>';
+      var formattedPrice = new Intl.NumberFormat('fr-FR').format(item.price || 0) + ' XOF';
+      var safeId = String(item.id || '').replace(/'/g, "\\'");
+      var safeName = String(item.name || '').replace(/'/g, "\\'");
+      return [
+        '<div class="mp-card" onclick="window.location.href=\'produit.html?id=' + encodeURIComponent(item.id || '') + '\'">',
+          '<div class="mp-card-img" style="padding:0;overflow:hidden;">' + imgHtml + '</div>',
+          '<div class="mp-card-body">',
+            '<div class="mp-card-name">' + escHtml(item.name) + '</div>',
+            (item.vertus ? '<div style="font-size:11px;color:#666;line-height:1.4;margin-bottom:6px;">' + escHtml(item.vertus.substring(0, 80)) + '…</div>' : ''),
+            '<div class="mp-card-price">' + formattedPrice + '</div>',
+            '<button class="mp-card-btn" onclick="event.stopPropagation(); addProductToCart(\'' + safeId + '\',\'' + safeName + '\',' + Number(item.price || 0) + ')">',
+              '🛒 Ajouter au panier',
+            '</button>',
+          '</div>',
+        '</div>'
+      ].join('');
+    }).join('');
+
+    hydrateIdbMedia(grid);
+
+    if (m.contact) {
+      var contactEl = document.getElementById('merchantContact');
+      if (contactEl) contactEl.textContent = m.contact;
+    }
   }
 
   // ── Cart integration ──
-  function addProductToCart(name, price, productId) {
-    var cart = JSON.parse(localStorage.getItem('abp_cart') || '[]');
-    var idx = cart.findIndex(function(i) { return i.productId === productId || i.name === name; });
-    if (idx > -1) {
-      cart[idx].quantity = (cart[idx].quantity || 1) + 1;
-    } else {
-      cart.push({ productId: productId || '', name: name, price: price, quantity: 1, merchantName: m.name });
+  function addProductToCart(productId, fallbackName, fallbackPrice) {
+    var prod = (typeof ProductStore !== 'undefined' && productId) ? ProductStore.getById(productId) : null;
+    if (!prod) {
+      prod = {
+        id: productId || ('prod-' + Date.now()),
+        name: fallbackName,
+        price: fallbackPrice,
+        merchant: activeMerchant ? activeMerchant.name : 'AMABELLEPEAU',
+        merchantId: activeMerchant ? (activeMerchant.slug || activeMerchant.id) : ''
+      };
     }
-    localStorage.setItem('abp_cart', JSON.stringify(cart));
-    var count = cart.reduce(function(a, i) { return a + (i.quantity || 1); }, 0);
-    document.getElementById('cartCount').textContent = count;
+    if (typeof Cart !== 'undefined' && typeof Cart.add === 'function') {
+      Cart.add(prod, 1);
+      document.getElementById('cartCount').textContent = Cart.getCount();
+    } else {
+      var cart = JSON.parse(localStorage.getItem('abp_cart') || '[]');
+      var idx = cart.findIndex(function(i) { return (i.id || i.productId) === prod.id || i.name === prod.name; });
+      if (idx > -1) {
+        cart[idx].quantity = (cart[idx].quantity || 1) + 1;
+      } else {
+        cart.push({ id: prod.id, productId: prod.id, name: prod.name, price: prod.price, quantity: 1, merchant: prod.merchant });
+      }
+      localStorage.setItem('abp_cart', JSON.stringify(cart));
+      document.getElementById('cartCount').textContent = cart.reduce(function(a, i) { return a + (i.quantity || 1); }, 0);
+    }
     var toast = document.createElement('div');
     toast.style.cssText = 'position:fixed;bottom:96px;right:24px;background:#1B4D1E;color:white;padding:14px 22px;border-radius:12px;font-weight:700;z-index:9999;box-shadow:0 8px 32px rgba(0,0,0,0.2);font-size:14px;';
-    toast.textContent = '✅ ' + name + ' ajouté au panier !';
+    toast.textContent = '✅ ' + prod.name + ' ajouté au panier !';
     document.body.appendChild(toast);
     setTimeout(function() { toast.remove(); }, 3000);
   }
 
-  // ── Sync cart count on load ──
-  (function() {
+  function syncCartBadge() {
+    if (typeof Cart !== 'undefined' && typeof Cart.getCount === 'function') {
+      document.getElementById('cartCount').textContent = Cart.getCount();
+      return;
+    }
     var cart = JSON.parse(localStorage.getItem('abp_cart') || '[]');
-    var count = cart.reduce(function(a, i) { return a + (i.quantity || 1); }, 0);
-    document.getElementById('cartCount').textContent = count;
-  })();
+    document.getElementById('cartCount').textContent = cart.reduce(function(a, i) { return a + (i.quantity || 1); }, 0);
+  }
+
+  renderMerchantStorefront();
+  syncCartBadge();
+  window.addEventListener('abp_storage_ready', renderMerchantStorefront);
+  window.addEventListener('abp_merchants_updated', renderMerchantStorefront);
+  window.addEventListener('abp_products_updated', renderMerchantStorefront);
+  window.addEventListener('abp_cart_updated', syncCartBadge);
 </script>
   <!-- Commission Agreement Float Button -->
   <a href="commission-agreement.html" target="_blank" title="Contrat Ambassadeur" style="position:fixed;bottom:80px;right:16px;background:#C9A84C;color:#0D1A0D;border-radius:50%;width:52px;height:52px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;text-decoration:none;box-shadow:0 4px 12px rgba(0,0,0,0.2);z-index:900;" class="no-print">📄</a>

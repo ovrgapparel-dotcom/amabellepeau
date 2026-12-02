@@ -1242,8 +1242,11 @@ h6 { font-size: var(--text-base); }
   .footer-grid { grid-template-columns: 1fr; gap: var(--space-6); }
   .footer-bottom { flex-direction: column; gap: var(--space-4); text-align: center; }
 
-  .sidebar { display: none; }
-  .main-content { padding: 12px; }
+  html, body { overflow-x: clip; max-width: 100%; }
+  .sidebar:not(#adminSidebar):not(#merchantSidebar) { display: none; }
+  .main-content { padding: 12px; min-width: 0; }
+  .table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  .modal-box, .modal-content { max-width: calc(100vw - 24px) !important; max-height: 92vh; overflow-y: auto; }
 
   .toast-container { left: 14px; right: 14px; bottom: 14px; }
   .toast { min-width: unset; width: 100%; }

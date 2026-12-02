@@ -721,27 +721,111 @@
       }
     }
 
+    .mobile-merchant-tabs {
+      display: none;
+    }
+
     @media (max-width: 768px) {
+      html, body {
+        overflow-x: clip !important;
+        max-width: 100% !important;
+      }
+      .app-layout {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+      .main-content {
+        width: 100% !important;
+        min-width: 0 !important;
+        padding: var(--space-4) var(--space-3) !important;
+      }
+      #sidebarToggleBtn {
+        display: inline-flex !important;
+      }
       .sidebar {
+        display: flex !important;
         position: fixed;
         left: 0;
         top: var(--nav-height);
         bottom: 0;
+        z-index: 950;
+        box-shadow: 6px 0 28px rgba(0,0,0,0.35);
         transform: translateX(-100%);
+        transition: transform 0.25s ease;
       }
       .sidebar.mobile-open {
         transform: translateX(0);
       }
+      .mobile-merchant-tabs {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 4px 0 12px;
+        margin-bottom: 12px;
+        border-bottom: 1px solid var(--color-border);
+      }
+      .mobile-merchant-tab {
+        flex: 0 0 auto;
+        padding: 7px 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(201,168,76,0.35);
+        background: #fff;
+        color: var(--color-black);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .mobile-merchant-tab.active {
+        background: var(--color-green);
+        color: #fff;
+        border-color: var(--color-green);
+      }
       .stats-grid-4, .products-grid-4 {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+      .stat-card-gold {
+        padding: 12px !important;
+      }
+      .stat-main-number {
+        font-size: 1.15rem !important;
       }
       .dashboard-header {
         flex-direction: column;
         align-items: flex-start;
+        gap: 12px;
       }
       .header-actions-group {
         width: 100%;
-        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .header-actions-group .btn {
+        flex: 1 1 auto;
+        justify-content: center;
+      }
+      .table-container {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+      }
+      .modal-box {
+        max-width: calc(100vw - 20px) !important;
+        max-height: 92vh !important;
+        overflow-y: auto !important;
+      }
+      #addProductForm > div[style*="grid-template-columns"] {
+        grid-template-columns: 1fr !important;
+      }
+    }
+    @media (max-width: 420px) {
+      .stats-grid-4, .products-grid-4 {
+        grid-template-columns: 1fr;
+      }
+      .navbar-actions .tag-gold {
+        display: none;
       }
     }
   </style>
@@ -967,6 +1051,13 @@
 
     <!-- ── MAIN CONTENT AREA ── -->
     <main class="main-content">
+      <div class="mobile-merchant-tabs" id="mobileMerchantTabs">
+        <button type="button" class="mobile-merchant-tab active" data-tab="tab-overview">📊 Vue d'ensemble</button>
+        <button type="button" class="mobile-merchant-tab" data-tab="tab-all-orders">📦 Commandes</button>
+        <button type="button" class="mobile-merchant-tab" data-tab="tab-products">🌿 Produits</button>
+        <button type="button" class="mobile-merchant-tab" data-tab="tab-preorders">⏳ Précommandes</button>
+        <button type="button" class="mobile-merchant-tab" data-tab="tab-profile">⚙️ Profil Boutique</button>
+      </div>
       
       <!-- TAB 1: VUE D'ENSEMBLE (Default Active) -->
       <div class="tab-view-content active" id="tab-overview">
@@ -999,11 +1090,10 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
               </div>
             </div>
-            <div class="stat-main-number">245 800 XOF</div>
+            <div class="stat-main-number" id="overviewMonthlySales">0 XOF</div>
             <div>
-              <span class="stat-badge-trend up">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="18 15 12 9 6 15"></polyline></svg>
-                ↑ 12% vs mois dernier
+              <span class="stat-badge-trend up" id="overviewSalesTrend">
+                ✓ Données synchronisées
               </span>
             </div>
           </div>
@@ -1032,10 +1122,10 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
               </div>
             </div>
-            <div class="stat-main-number">34</div>
+            <div class="stat-main-number" id="overviewActiveProducts">0</div>
             <div>
-              <span class="stat-badge-trend neutral">
-                ✓ 2 réapprovisionnements requis
+              <span class="stat-badge-trend neutral" id="overviewStockAlert">
+                ✓ Stock synchronisé
               </span>
             </div>
           </div>
@@ -1048,10 +1138,10 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
               </div>
             </div>
-            <div class="stat-main-number">⭐ 4.7 <span style="font-size: var(--text-sm); font-weight: 400; color: var(--color-text-muted);">/ 5</span></div>
+            <div class="stat-main-number" id="overviewRating">⭐ 5.0 <span style="font-size: var(--text-sm); font-weight: 400; color: var(--color-text-muted);">/ 5</span></div>
             <div>
-              <span class="stat-badge-trend up">
-                Basé sur 89 avis vérifiés
+              <span class="stat-badge-trend up" id="overviewReviewsCount">
+                Boutique vérifiée
               </span>
             </div>
           </div>
@@ -1831,6 +1921,17 @@
           </div>
 
           <div class="form-group">
+            <label class="form-label">Image du Produit</label>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <img id="modalProdImagePreview" src="../assets/images/products/1.png" alt="Aperçu produit" style="width:64px;height:64px;border-radius:8px;object-fit:cover;border:1px solid rgba(201,168,76,0.4);" onerror="this.src='../assets/icons/brand-logo.png'">
+              <div style="flex:1;min-width:180px;">
+                <input type="file" id="modalProdImageInput" accept="image/*" class="form-input" style="padding:6px;" onchange="handleModalProductImageUpload(this)">
+                <div style="font-size:11px;color:var(--color-text-muted);margin-top:4px;">JPG, PNG ou WebP · compressée automatiquement</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
             <label class="form-label">Ingrédients Clés & Description</label>
             <textarea id="newProdDesc" class="form-textarea" rows="3" placeholder="Beurre de karité sauvage bio, huile de coco vierge, argile verte de Grand-Bassam..."></textarea>
           </div>
@@ -2018,11 +2119,24 @@
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
+        // Sync mobile quick tab bar
+        document.querySelectorAll('.mobile-merchant-tab').forEach(mb => {
+          mb.classList.toggle('active', mb.getAttribute('data-tab') === targetTab);
+        });
+
         // Close sidebar on mobile
         const sidebar = document.getElementById('merchantSidebar');
         if (sidebar && sidebar.classList.contains('mobile-open')) {
           sidebar.classList.remove('mobile-open');
         }
+      });
+    });
+
+    document.querySelectorAll('.mobile-merchant-tab').forEach(mb => {
+      mb.addEventListener('click', () => {
+        const target = mb.getAttribute('data-tab');
+        const sideBtn = document.querySelector('.sidebar-item-btn[data-tab="' + target + '"]');
+        if (sideBtn) sideBtn.click();
       });
     });
 
@@ -2268,10 +2382,22 @@
 
     function getMerchantImgSrc(src) {
       if (!src) return '';
+      if (String(src).startsWith('idb:')) return '../assets/icons/brand-logo.png';
       if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('http://') || src.startsWith('https://')) return src;
       if (src.startsWith('../')) return src;
       if (src.startsWith('/')) return '..' + src;
       return '../' + src;
+    }
+
+    function resolveIdbElementImages(rootEl) {
+      if (typeof ABPStorage === 'undefined' || typeof ABPStorage.resolveImage !== 'function') return;
+      (rootEl || document).querySelectorAll('img[data-idb-src]').forEach(img => {
+        const ref = img.getAttribute('data-idb-src');
+        if (!ref || !ref.startsWith('idb:')) return;
+        ABPStorage.resolveImage(ref).then(url => {
+          if (url) img.src = url;
+        }).catch(() => {});
+      });
     }
 
     /* ── Switch Active Merchant ── */
@@ -2280,7 +2406,6 @@
       _currentMerchantId = newId;
       _uploadedLogo = null;
       _uploadedBanner = null;
-      // Update browser URL without reloading
       const url = new URL(window.location);
       url.searchParams.set('merchant', newId);
       window.history.replaceState({}, '', url);
@@ -2288,6 +2413,9 @@
       _activeMerchant = getActiveMerchant();
       loadProfileTab();
       renderMerchantProducts();
+      renderMerchantPreorders();
+      renderMerchantOrders();
+      renderMerchantOverviewKPIs();
       updateSidebarAndGreeting();
       showToast('Boutique sélectionnée : ' + (_activeMerchant ? _activeMerchant.name : newId), 'success');
     }
@@ -2296,16 +2424,17 @@
       const m = _activeMerchant;
       if (!m) return;
 
-      // Sidebar header
       const nameEl = document.querySelector('.merchant-name');
       if (nameEl) nameEl.textContent = m.name;
 
       const avatarEl = document.querySelector('.merchant-avatar');
       if (avatarEl) {
         if (m.logo) {
-          avatarEl.innerHTML = '<img src="' + getMerchantImgSrc(m.logo) + '" style="width:100%;height:100%;object-fit:cover;border-radius:6px;" alt="Logo">';
+          const isIdb = String(m.logo).startsWith('idb:');
+          avatarEl.innerHTML = '<img src="' + getMerchantImgSrc(m.logo) + '" ' + (isIdb ? 'data-idb-src="' + m.logo + '"' : '') + ' style="width:100%;height:100%;object-fit:cover;border-radius:6px;" alt="Logo">';
+          resolveIdbElementImages(avatarEl);
         } else {
-          const initials = m.name.split(' ').map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'MB';
+          const initials = (m.name || 'M').split(' ').map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || 'MB';
           avatarEl.textContent = initials;
         }
       }
@@ -2315,7 +2444,6 @@
         tagEl.innerHTML = '<span class="status-indicator-dot"></span> ' + (m.commune ? 'Boutique Agréée · ' + m.commune : 'Boutique Agréée · Côte d\'Ivoire');
       }
 
-      // Greeting on overview tab
       const greetH1 = document.querySelector('.dashboard-greeting h1');
       if (greetH1) greetH1.textContent = 'Bonjour, ' + (m.owner || m.name) + ' 👋';
 
@@ -2333,11 +2461,10 @@
 
       const el = (id) => document.getElementById(id);
 
-      // Populate merchant selector
       const selector = el('merchantPortalSelector');
       if (selector && typeof AdminStore !== 'undefined') {
         const merchants = AdminStore.getMerchants();
-        selector.innerHTML = merchants.map(item => 
+        selector.innerHTML = merchants.map(item =>
           '<option value="' + (item.slug || item.id) + '" ' + (item.id === m.id || item.slug === m.slug ? 'selected' : '') + '>' +
             item.name + (item.isOfficial ? ' (Boutique Officielle)' : '') +
           '</option>'
@@ -2357,13 +2484,17 @@
 
       const btnStore = el('btnViewPublicStore');
       if (btnStore) {
-        btnStore.href = '../marchand.html?id=' + (m.slug || m.id.replace('merch-', ''));
+        btnStore.href = '../marchand.html?id=' + encodeURIComponent(m.slug || (m.id || '').replace(/^merch-/, ''));
       }
 
-      // Previews
       if (m.logo) {
         _uploadedLogo = m.logo;
-        if (el('profLogoPreview')) el('profLogoPreview').src = getMerchantImgSrc(m.logo);
+        if (el('profLogoPreview')) {
+          el('profLogoPreview').src = getMerchantImgSrc(m.logo);
+          if (String(m.logo).startsWith('idb:') && typeof ABPStorage !== 'undefined' && ABPStorage.resolveImage) {
+            ABPStorage.resolveImage(m.logo).then(u => { if (u) el('profLogoPreview').src = u; }).catch(() => {});
+          }
+        }
       } else {
         _uploadedLogo = null;
         if (el('profLogoPreview')) el('profLogoPreview').src = '../assets/icons/brand-logo.png';
@@ -2371,7 +2502,12 @@
 
       if (m.banner) {
         _uploadedBanner = m.banner;
-        if (el('profBannerPreview')) el('profBannerPreview').src = getMerchantImgSrc(m.banner);
+        if (el('profBannerPreview')) {
+          el('profBannerPreview').src = getMerchantImgSrc(m.banner);
+          if (String(m.banner).startsWith('idb:') && typeof ABPStorage !== 'undefined' && ABPStorage.resolveImage) {
+            ABPStorage.resolveImage(m.banner).then(u => { if (u) el('profBannerPreview').src = u; }).catch(() => {});
+          }
+        }
       } else {
         _uploadedBanner = null;
         if (el('profBannerPreview')) el('profBannerPreview').src = '../assets/images/banner-hero-cosmetics.jpg';
@@ -2424,6 +2560,28 @@
       }
     }
 
+    async function handleModalProductImageUpload(input) {
+      const file = input.files[0];
+      if (!file) return;
+      try {
+        const compressed = (typeof ABPStorage !== 'undefined' && ABPStorage.compressImage)
+          ? await ABPStorage.compressImage(file, 650, 650, 0.78)
+          : await new Promise((res, rej) => {
+              const r = new FileReader();
+              r.onerror = rej;
+              r.onload = e => res(e.target.result);
+              r.readAsDataURL(file);
+            });
+        _uploadedModalProdImage = compressed;
+        const prev = document.getElementById('modalProdImagePreview');
+        if (prev) prev.src = compressed;
+        showToast('Image produit prête ✓', 'success');
+      } catch (e) {
+        console.error(e);
+        showToast('Erreur lors du chargement de l\'image', 'error');
+      }
+    }
+
     function saveMerchantProfile() {
       const m = _activeMerchant || getActiveMerchant();
       if (!m || typeof AdminStore === 'undefined') {
@@ -2445,44 +2603,102 @@
       if (_uploadedBanner) updates.banner = _uploadedBanner;
 
       AdminStore.updateMerchant(m.id, updates);
-      _activeMerchant = Object.assign({}, m, updates);
+      _activeMerchant = AdminStore.getMerchantById(m.id) || Object.assign({}, m, updates);
 
-      updateSidebarAndGreeting();
+      loadProfileTab();
+      renderMerchantProducts();
+      renderMerchantOverviewKPIs();
       showToast('Profil marchand enregistré & synchronisé avec la vitrine ✓', 'success');
     }
 
-    /* ── Products Tab ── */
+    /* ── Products & Preorders Helpers ── */
     function getMerchantProducts() {
       if (typeof ProductStore === 'undefined') return [];
       const m = _activeMerchant || getActiveMerchant();
       if (!m) return ProductStore.getAll();
-      const mId = (m.id || '').replace('merch-', '').toLowerCase();
-      const mSlug = (m.slug || '').toLowerCase();
-      const mName = (m.name || '').toLowerCase();
-
-      return ProductStore.getAll().filter(p => {
-        const pMId = (p.merchantId || '').toLowerCase();
-        const pBrand = (p.brand || '').toLowerCase();
-        const pMerch = (p.merchant || '').toLowerCase();
-
-        return pMId === mId ||
-               pMId === mSlug ||
-               pMId.includes(mSlug) ||
-               pBrand.includes(mSlug) ||
-               mName.includes(pBrand) ||
-               pMerch.includes(mName) ||
-               (mSlug.includes('marie') && (pBrand.includes('marie') || pMId.includes('marie') || pBrand.includes('amabellepeau')));
-      });
+      if (typeof AdminStore !== 'undefined' && typeof AdminStore.getProductsForMerchant === 'function') {
+        return AdminStore.getProductsForMerchant(m);
+      }
+      const mId = (m.slug || (m.id || '').replace(/^merch-/, '')).toLowerCase();
+      return ProductStore.getAll().filter(p => String(p.merchantId || '').toLowerCase() === mId);
     }
 
-    
+    function getMerchantOrders() {
+      const allOrders = (typeof AdminStore !== 'undefined' && AdminStore.getOrders)
+        ? AdminStore.getOrders()
+        : ((typeof OrderInvoiceEngine !== 'undefined') ? OrderInvoiceEngine.getAllOrders() : []);
+      const m = _activeMerchant || getActiveMerchant();
+      if (!m || !Array.isArray(allOrders)) return allOrders || [];
+      const mSlug = (m.slug || (m.id || '').replace(/^merch-/, '')).toLowerCase();
+      const mName = (m.name || '').toLowerCase();
+      const myProdNames = getMerchantProducts().map(p => (p.name || '').toLowerCase()).filter(Boolean);
+
+      const filtered = allOrders.filter(o => {
+        const oMId = (o.merchantId || '').toLowerCase().replace(/^merch-/, '');
+        const oMerch = (o.merchant || o.merchantName || '').toLowerCase();
+        if (oMId && (oMId === mSlug || mSlug.includes(oMId))) return true;
+        if (oMerch && mName && (oMerch.includes(mName) || mName.includes(oMerch))) return true;
+        const itemsText = String(o.items || '').toLowerCase();
+        if (itemsText && myProdNames.some(pn => itemsText.includes(pn))) return true;
+        return false;
+      });
+      // For the primary house merchant, include unassigned legacy orders too
+      if (filtered.length === 0 && m.isOfficial && mSlug === 'ets-marie-andrea') {
+        return allOrders;
+      }
+      return filtered;
+    }
+
+    function renderMerchantOverviewKPIs() {
+      const m = _activeMerchant || getActiveMerchant();
+      const products = getMerchantProducts();
+      const orders = getMerchantOrders();
+
+      const totalSales = orders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+      const pendingOrders = orders.filter(o => !o.orderStatus || o.orderStatus === 'pending' || o.orderStatus === 'preparing' || o.orderStatus === 'payment_received');
+      const lowStock = products.filter(p => (Number(p.stock) || 0) <= 10).length;
+
+      const salesEl = document.getElementById('overviewMonthlySales');
+      if (salesEl) salesEl.textContent = new Intl.NumberFormat('fr-FR').format(totalSales) + ' XOF';
+
+      const salesTrend = document.getElementById('overviewSalesTrend');
+      if (salesTrend) salesTrend.textContent = '✓ ' + orders.length + ' commande' + (orders.length > 1 ? 's' : '') + ' enregistrée' + (orders.length > 1 ? 's' : '');
+
+      const pendingEl = document.getElementById('overviewPendingCount');
+      if (pendingEl) pendingEl.textContent = String(pendingOrders.length);
+      const sidebarBadge = document.getElementById('sidebarOrdersBadge');
+      if (sidebarBadge) sidebarBadge.textContent = String(pendingOrders.length);
+      const ordersPendingBadge = document.getElementById('ordersPendingBadge');
+      if (ordersPendingBadge) ordersPendingBadge.textContent = pendingOrders.length + ' en cours';
+
+      const activeProdEl = document.getElementById('overviewActiveProducts');
+      if (activeProdEl) activeProdEl.textContent = String(products.length);
+      const stockAlertEl = document.getElementById('overviewStockAlert');
+      if (stockAlertEl) {
+        stockAlertEl.textContent = lowStock > 0 ? ('⚠️ ' + lowStock + ' stock(s) faible(s)') : '✓ Tous les stocks OK';
+      }
+
+      const ratingEl = document.getElementById('overviewRating');
+      if (ratingEl && m) {
+        ratingEl.innerHTML = '⭐ ' + Number(m.rating || 5.0).toFixed(1) + ' <span style="font-size: var(--text-sm); font-weight: 400; color: var(--color-text-muted);">/ 5</span>';
+      }
+      const reviewsEl = document.getElementById('overviewReviewsCount');
+      if (reviewsEl && m) {
+        reviewsEl.textContent = 'Basé sur ' + (m.reviews != null ? m.reviews : 0) + ' avis vérifiés';
+      }
+    }
+
     function renderMerchantPreorders() {
       if (typeof PreorderStore === 'undefined') return;
+      const m = _activeMerchant || getActiveMerchant();
+      const mSlug = ((m && (m.slug || m.id)) || _currentMerchantId || '').toLowerCase().replace(/^merch-/, '');
+      const mName = ((m && m.name) || '').toLowerCase();
       const allPreorders = PreorderStore.getAll();
-      const myPreorders = allPreorders.filter(p => 
-        !p.merchantId || 
-        p.merchantId === _currentMerchantId || 
-        (p.merchant && p.merchant.toLowerCase().includes((_currentMerchantName || '').toLowerCase()))
+      const myPreorders = allPreorders.filter(p =>
+        !p.merchantId ||
+        String(p.merchantId).toLowerCase().replace(/^merch-/, '') === mSlug ||
+        String(p.merchantId).toLowerCase() === String(_currentMerchantId || '').toLowerCase() ||
+        (p.merchant && mName && p.merchant.toLowerCase().includes(mName))
       );
 
       const badge = document.getElementById('merchantPreorderBadge');
@@ -2504,7 +2720,7 @@
           'ready': '<span class="status-badge approved">Prête</span>',
           'completed': '<span class="status-badge approved">Livrée</span>'
         };
-        const statusBadge = statusMap[item.status] || '<span class="status-badge approved">' + item.status + '</span>';
+        const statusBadge = statusMap[item.status] || '<span class="status-badge approved">' + (item.status || 'Confirmée') + '</span>';
 
         return '<tr>' +
           '<td><strong>' + item.id + '</strong><br><small style="color:var(--color-text-muted);">' + item.date + '</small></td>' +
@@ -2517,6 +2733,15 @@
           '<td>' + statusBadge + '</td>' +
         '</tr>';
       }).join('');
+    }
+
+    function deleteMerchantProduct(id, name) {
+      if (typeof ProductStore === 'undefined') return;
+      if (!confirm('Supprimer définitivement le produit "' + (name || id) + '" ?')) return;
+      ProductStore.remove(id);
+      renderMerchantProducts();
+      renderMerchantOverviewKPIs();
+      showToast('Produit supprimé & catalogue synchronisé ✓', 'success');
     }
 
     function renderMerchantProducts() {
@@ -2537,8 +2762,8 @@
         );
       }
       if (catFilter) {
-        products = products.filter(p => 
-          (p.category && p.category.toLowerCase().includes(catFilter)) || 
+        products = products.filter(p =>
+          (p.category && p.category.toLowerCase().includes(catFilter)) ||
           (p.categoryName && p.categoryName.toLowerCase().includes(catFilter))
         );
       }
@@ -2551,15 +2776,17 @@
       }
 
       tbody.innerHTML = products.map(p => {
+        const isIdb = String(p.image || '').startsWith('idb:');
         const imgSrc = getMerchantImgSrc(p.image) || '../assets/icons/brand-logo.png';
         const stock = p.stock || 0;
         const stockClass = stock > 10 ? 'status status-delivered' : (stock > 0 ? 'status status-pending' : 'status status-cancelled');
         const stockLabel = stock > 10 ? 'En stock (' + stock + ')' : (stock > 0 ? 'Stock bas (' + stock + ')' : 'Rupture');
+        const safeName = String(p.name || '').replace(/'/g, "\'");
 
         return '<tr>' +
           '<td><div style="display:flex;align-items:center;gap:10px;">' +
           '<div style="width:40px;height:40px;border-radius:6px;overflow:hidden;border:1px solid rgba(201,168,76,0.3);background:#faf7f2;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
-            '<img src="' + imgSrc + '" onerror="this.onerror=null;this.src=\'../assets/icons/brand-logo.png\'" style="width:100%;height:100%;object-fit:cover;" alt="' + (p.name || '') + '">' +
+            '<img src="' + imgSrc + '" ' + (isIdb ? 'data-idb-src="' + p.image + '"' : '') + ' onerror="this.onerror=null;this.src=\'../assets/icons/brand-logo.png\'" style="width:100%;height:100%;object-fit:cover;" alt="' + (p.name || '') + '">' +
           '</div>' +
           '<div>' +
             '<strong>' + (p.name || '') + '</strong>' +
@@ -2572,11 +2799,14 @@
           '<td style="text-align:right;">' +
             '<div style="display:flex;gap:6px;justify-content:flex-end;">' +
               '<button class="btn btn-ghost btn-sm" title="Modifier le produit" onclick="openEditProductModal(\'' + p.id + '\')">✏️ Modifier</button>' +
-              '<a href="../produit.html?id=' + p.id + '" target="_blank" class="btn btn-ghost btn-sm" title="Voir la fiche client">👁️</a>' +
+              '<a href="../produit.html?id=' + encodeURIComponent(p.id) + '" target="_blank" class="btn btn-ghost btn-sm" title="Voir la fiche client">👁️</a>' +
+              '<button class="btn btn-ghost btn-sm" title="Supprimer" style="color:#c0392b;" onclick="deleteMerchantProduct(\'' + p.id + '\',\'' + safeName + '\')">🗑️</button>' +
             '</div>' +
           '</td>' +
           '</tr>';
       }).join('');
+
+      resolveIdbElementImages(tbody);
     }
 
     function filterMerchantProducts() { renderMerchantProducts(); }
@@ -2593,7 +2823,6 @@
       const btn = document.querySelector('#addProductForm button[type="submit"]');
       if (btn) btn.textContent = 'Publier le Produit';
 
-      // Reset image preview if present
       const prev = document.getElementById('modalProdImagePreview');
       if (prev) prev.src = '../assets/images/products/1.png';
 
@@ -2613,7 +2842,7 @@
       const btn = document.querySelector('#addProductForm button[type="submit"]');
       if (btn) btn.textContent = 'Enregistrer les modifications';
 
-      const el = (id) => document.getElementById(id);
+      const el = (x) => document.getElementById(x);
       if (el('newProdName'))   el('newProdName').value   = p.name || '';
       if (el('newProdPrice'))  el('newProdPrice').value  = p.price || 3000;
       if (el('newProdStock'))  el('newProdStock').value  = p.stock || 25;
@@ -2621,8 +2850,22 @@
       if (el('newProdDesc'))   el('newProdDesc').value   = p.vertus || p.description || '';
 
       const catSelect = el('newProdCat');
-      if (catSelect && p.category) {
-        catSelect.value = p.category;
+      if (catSelect && (p.category || p.categoryName)) {
+        const matchOpt = Array.from(catSelect.options).find(opt =>
+          opt.value.toLowerCase() === String(p.category || '').toLowerCase() ||
+          opt.text.toLowerCase() === String(p.categoryName || p.category || '').toLowerCase()
+        );
+        if (matchOpt) catSelect.value = matchOpt.value;
+      }
+
+      const prev = el('modalProdImagePreview');
+      if (prev) {
+        if (p.image && String(p.image).startsWith('idb:') && typeof ABPStorage !== 'undefined' && ABPStorage.resolveImage) {
+          prev.src = '../assets/images/products/1.png';
+          ABPStorage.resolveImage(p.image).then(u => { if (u) prev.src = u; }).catch(() => {});
+        } else {
+          prev.src = getMerchantImgSrc(p.image) || '../assets/images/products/1.png';
+        }
       }
 
       document.getElementById('addProductModal').classList.add('active');
@@ -2643,7 +2886,7 @@
       }
       const m = _activeMerchant || getActiveMerchant();
       const brand = m ? (m.name || 'AMABELLEPEAU') : 'AMABELLEPEAU';
-      const mId   = m ? (m.id || '').replace('merch-', '') : 'ets-marie-andrea';
+      const mId   = m ? (m.slug || (m.id || '').replace(/^merch-/, '')) : 'ets-marie-andrea';
 
       const nameVal = document.getElementById('newProdName').value.trim();
       if (!nameVal) {
@@ -2678,48 +2921,64 @@
 
       if (_editingProductId) {
         ProductStore.update(_editingProductId, productPayload);
-        showToast('Produit mis à jour avec succès ✓', 'success');
+        showToast('Produit "' + nameVal + '" modifié & synchronisé ✓', 'success');
       } else {
-        if (!productPayload.image) {
-          productPayload.image = 'assets/images/products/1.png';
-        }
         ProductStore.add(productPayload);
-        showToast('Nouveau produit publié sur la marketplace ✓', 'success');
+        showToast('Produit "' + nameVal + '" publié sur la marketplace ✓', 'success');
       }
 
       closeAddProductModal();
       renderMerchantProducts();
+      renderMerchantOverviewKPIs();
+    }
+
+    function updateMerchantOrderStatus(orderId, newStatus) {
+      if (typeof OrderInvoiceEngine !== 'undefined' && typeof OrderInvoiceEngine.updateOrderStatus === 'function') {
+        OrderInvoiceEngine.updateOrderStatus(orderId, newStatus);
+      } else if (typeof AdminStore !== 'undefined' && typeof AdminStore.updateOrderStatus === 'function') {
+        AdminStore.updateOrderStatus(orderId, newStatus);
+      }
+      renderMerchantOrders();
+      renderMerchantOverviewKPIs();
+      showToast('Statut de commande ' + orderId + ' mis à jour & synchronisé ✓', 'success');
+    }
+
+    function syncAllMerchantViews() {
+      _activeMerchant = getActiveMerchant();
+      loadProfileTab();
+      renderMerchantProducts();
+      renderMerchantPreorders();
+      renderMerchantOrders();
+      renderMerchantOverviewKPIs();
+      updateSidebarAndGreeting();
     }
 
     /* ── Initialization ── */
     document.addEventListener('DOMContentLoaded', function() {
       if (typeof ABPStorage !== 'undefined' && !ABPStorage.ready) {
-        window.addEventListener('abp_storage_ready', function() {
-          _activeMerchant = getActiveMerchant();
-          loadProfileTab();
-          renderMerchantProducts();
-          updateSidebarAndGreeting();
-        });
-      } else {
-        _activeMerchant = getActiveMerchant();
-        loadProfileTab();
-        renderMerchantProducts();
-        updateSidebarAndGreeting();
+        window.addEventListener('abp_storage_ready', syncAllMerchantViews);
       }
+      syncAllMerchantViews();
+      window.addEventListener('abp_merchants_updated', syncAllMerchantViews);
+      window.addEventListener('abp_products_updated', () => {
+        renderMerchantProducts();
+        renderMerchantOverviewKPIs();
+      });
+      window.addEventListener('abp_orders_updated', () => {
+        renderMerchantOrders();
+        renderMerchantOverviewKPIs();
+      });
     });
-
 
     // ── MERCHANT ORDERS RENDERING WITH 3-WAY INVOICE LINKS ──
     function renderMerchantOrders() {
       const tbody = document.getElementById('merchantOrdersTableBody');
       if (!tbody) return;
 
-      const orders = (typeof AdminStore !== 'undefined' && AdminStore.getOrders)
-        ? AdminStore.getOrders()
-        : ((typeof OrderInvoiceEngine !== 'undefined') ? OrderInvoiceEngine.getAllOrders() : []);
+      const orders = getMerchantOrders();
 
       if (!orders || orders.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--color-text-muted);">Aucune commande enregistrée pour le moment.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--color-text-muted);">Aucune commande enregistrée pour cette boutique.</td></tr>';
         return;
       }
 
@@ -2758,7 +3017,17 @@
                 ${(o.paymentMethod || 'Wave').toUpperCase()}
               </span>
             </td>
-            <td>${statusBadge}</td>
+            <td>
+              <div style="display:flex;flex-direction:column;gap:4px;">
+                ${statusBadge}
+                <select class="form-select" style="padding:3px 6px;font-size:11px;" onchange="updateMerchantOrderStatus('${orderId}', this.value)">
+                  <option value="pending" ${o.orderStatus==='pending'?'selected':''}>En attente</option>
+                  <option value="preparing" ${o.orderStatus==='preparing'?'selected':''}>En préparation</option>
+                  <option value="out_for_delivery" ${o.orderStatus==='out_for_delivery'?'selected':''}>En livraison</option>
+                  <option value="delivered" ${o.orderStatus==='delivered'?'selected':''}>Livré</option>
+                </select>
+              </div>
+            </td>
             <td>
               <div style="display:flex;gap:4px;flex-direction:column;">
                 <a href="../facture.html?id=${orderId}" target="_blank" class="btn btn-sm btn-outline" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:3px 8px;font-size:11px;font-weight:600;" title="Ouvrir la Facture Branded PDF">
@@ -2773,7 +3042,6 @@
         `;
       }).join('');
     }
-
   </script>
 </body>
 </html>
