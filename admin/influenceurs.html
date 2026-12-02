@@ -350,134 +350,103 @@
 <!-- Toast -->
 <div class="toast-container" id="toastContainer"></div>
 
+<script src="../js/admin-store.js"></script>
 <script>
-  // ── Offline-First Persistent Storage ──
-  const INF_STORAGE_KEY = 'abp_admin_influencers_v2';
-  const SALES_STORAGE_KEY = 'abp_admin_influencer_sales_v2';
-
-  const DEFAULT_INFS = [
-    { id:'inf-1', name:'Aminata Koné',    phone:'+225 07 12 34 56 78', social_handle:'@aminata_beauty', platform:'instagram', promo_code:'AMINA15',  commission_rate_bps:1500, discount_bps:500,  status:'active',   total_sales_xof:485000, total_commission_xof:72750, total_paid_xof:50000, notes:'Influenceuse beauté top Abidjan' },
-    { id:'inf-2', name:'Fatoumata Bah',   phone:'+225 05 98 76 54 32', social_handle:'@fati_glow',     platform:'tiktok',    promo_code:'FATIGLOW',  commission_rate_bps:1000, discount_bps:1000, status:'active',   total_sales_xof:312000, total_commission_xof:31200, total_paid_xof:20000, notes:'TikTokeuse, très bonne audience' },
-    { id:'inf-3', name:'Mariame Coulibaly',phone:'+225 01 23 45 67 89', social_handle:'@mariame_ci',    platform:'facebook',  promo_code:'MARIAME10', commission_rate_bps:1000, discount_bps:0,    status:'active',   total_sales_xof:198000, total_commission_xof:19800, total_paid_xof:19800, notes:'' },
-    { id:'inf-4', name:'Adja Traoré',     phone:'+225 07 55 44 33 22', social_handle:'@adja_natura',   platform:'whatsapp',  promo_code:'ADJA20',    commission_rate_bps:2000, discount_bps:500,  status:'inactive', total_sales_xof:45000,  total_commission_xof:9000,  total_paid_xof:9000,  notes:'Pause temporaire' },
-  ];
-
-  const DEFAULT_SALES = [
-    { date:'2026-10-25', code:'AMINA15',  influencer:'Aminata Koné',     buyer_name:'Soro Awa',        buyer_phone:'+225 07 11 22 33 44', order:'ABP-X1Y2Z3', order_total_xof:18500, discount_xof:925,  commission_xof:2636 },
-    { date:'2026-10-24', code:'FATIGLOW', influencer:'Fatoumata Bah',    buyer_name:'Touré Khadija',   buyer_phone:'+225 05 88 77 66 55', order:'ABP-A1B2C3', order_total_xof:12000, discount_xof:1200, commission_xof:1080 },
-    { date:'2026-10-23', code:'AMINA15',  influencer:'Aminata Koné',     buyer_name:'Coulibaly Mariam',buyer_phone:'+225 01 23 45 67 89', order:'ABP-D4E5F6', order_total_xof:35000, discount_xof:1750, commission_xof:4988 },
-    { date:'2026-10-22', code:'MARIAME10',influencer:'Mariame Coulibaly',buyer_name:'Diallo Assitan',  buyer_phone:'+225 07 99 88 77 66', order:'ABP-G7H8I9', order_total_xof:8500,  discount_xof:0,    commission_xof:850  },
-    { date:'2026-10-21', code:'FATIGLOW', influencer:'Fatoumata Bah',    buyer_name:'Bamba Rokiatou',  buyer_phone:'+225 05 55 44 33 22', order:'ABP-J1K2L3', order_total_xof:22000, discount_xof:2200, commission_xof:1980 },
-  ];
-
-  let influencers = (() => {
-    try {
-      const stored = localStorage.getItem(INF_STORAGE_KEY);
-      if (stored) return JSON.parse(stored);
-    } catch(e){}
-    return DEFAULT_INFS;
-  })();
-
-  let salesHistory = (() => {
-    try {
-      const stored = localStorage.getItem(SALES_STORAGE_KEY);
-      if (stored) return JSON.parse(stored);
-    } catch(e){}
-    return DEFAULT_SALES;
-  })();
-
-  function persistData() {
-    try {
-      localStorage.setItem(INF_STORAGE_KEY, JSON.stringify(influencers));
-      localStorage.setItem(SALES_STORAGE_KEY, JSON.stringify(salesHistory));
-    } catch(e) {
-      console.warn('Could not persist to localStorage', e);
-    }
-  }
-
+  // ── Unified AdminStore Integration (Synced across Storefront, Admin & Reports) ──
   let currentFilter = 'all';
   let editingId = null;
 
   const PLATFORM_ICONS = { instagram:'📸', tiktok:'🎵', facebook:'👥', youtube:'▶️', whatsapp:'💬', other:'🌐' };
 
   function formatXOF(n) {
-    return new Intl.NumberFormat('fr-FR').format(n || 0) + ' XOF';
-  }
-
-  function bpsToPercent(bps) {
-    return (bps / 100).toFixed(0) + '%';
+    return new Intl.NumberFormat('fr-FR').format(Math.round(n || 0)) + ' XOF';
   }
 
   function getInitials(name) {
-    return name.split(' ').map(p => p[0]).join('').substring(0,2).toUpperCase();
+    return (name || 'AB').split(' ').map(p => p[0]).join('').substring(0, 2).toUpperCase();
+  }
+
+  function getUnifiedPartners() {
+    return (typeof AdminStore !== 'undefined') ? AdminStore.getPartners() : [];
+  }
+
+  function getUnifiedSales() {
+    return (typeof AdminStore !== 'undefined') ? AdminStore.getPartnerSales() : [];
   }
 
   function updateSummary() {
-    const active = influencers.filter(i => i.status === 'active');
-    const totalSales = influencers.reduce((s,i) => s + i.total_sales_xof, 0);
-    const totalComm  = influencers.reduce((s,i) => s + i.total_commission_xof, 0);
-    const totalPaid  = influencers.reduce((s,i) => s + i.total_paid_xof, 0);
-    const totalDue   = totalComm - totalPaid;
+    const partners = getUnifiedPartners();
+    const totalSales = partners.reduce((s, i) => s + (Number(i.salesVolume) || 0), 0);
+    const totalComm  = partners.reduce((s, i) => s + (Number(i.commissionDue) || 0), 0);
+    const totalPaid  = partners.reduce((s, i) => s + (Number(i.paidAmount) || 0), 0);
+    const totalDue   = Math.max(0, totalComm - totalPaid);
 
-    document.getElementById('totalInfluencers').textContent = influencers.length;
+    document.getElementById('totalInfluencers').textContent = partners.length;
     document.getElementById('totalSales').textContent       = formatXOF(totalSales);
     document.getElementById('totalDue').textContent         = formatXOF(totalDue);
     document.getElementById('totalPaid').textContent        = formatXOF(totalPaid);
   }
 
   function renderGrid() {
-    const search  = (document.getElementById('searchInput')?.value || '').toLowerCase();
-    let filtered  = influencers;
-    if (currentFilter !== 'all') filtered = filtered.filter(i => i.status === currentFilter);
+    const partners = getUnifiedPartners();
+    const salesHistory = getUnifiedSales();
+    const search = (document.getElementById('searchInput')?.value || '').toLowerCase();
+    let filtered = partners;
+    if (currentFilter !== 'all') filtered = filtered.filter(i => (i.status || 'active') === currentFilter);
     if (search) filtered = filtered.filter(i =>
-      i.name.toLowerCase().includes(search) ||
-      i.promo_code.toLowerCase().includes(search) ||
-      (i.social_handle||'').toLowerCase().includes(search)
+      (i.name || '').toLowerCase().includes(search) ||
+      (i.code || '').toLowerCase().includes(search) ||
+      (i.handle || '').toLowerCase().includes(search) ||
+      (i.zone || '').toLowerCase().includes(search)
     );
 
     const grid = document.getElementById('influencerGrid');
     if (filtered.length === 0) {
-      grid.innerHTML = '<div class="no-data" style="grid-column:1/-1;"><div class="no-data-icon">⭐</div><p>Aucun influenceur trouvé.</p></div>';
+      grid.innerHTML = '<div class="no-data" style="grid-column:1/-1;"><div class="no-data-icon">⭐</div><p>Aucun partenaire trouvé.</p></div>';
       return;
     }
 
     grid.innerHTML = filtered.map(inf => {
-      const balance = inf.total_commission_xof - inf.total_paid_xof;
+      const balance = Math.max(0, (Number(inf.commissionDue) || 0) - (Number(inf.paidAmount) || 0));
+      const status = inf.status || 'active';
       const statusColors = { active:'#27AE60', inactive:'#E67E22', suspended:'#C0392B' };
       const statusLabels = { active:'Actif', inactive:'Inactif', suspended:'Suspendu' };
+      const rate = inf.rate != null ? inf.rate : (inf.commissionPercent || 15);
+      const disc = inf.discountPercent != null ? inf.discountPercent : 5;
+      const salesCount = inf.salesCount != null ? inf.salesCount : salesHistory.filter(s => s.code === inf.code && s.status !== 'cancelled').length;
       return `
         <div class="influencer-card">
           <div class="influencer-card-header">
             <div class="influencer-avatar">${getInitials(inf.name)}</div>
             <div style="flex:1;min-width:0;">
               <div class="influencer-name">${inf.name}</div>
-              <div class="influencer-handle">${PLATFORM_ICONS[inf.platform]||'🌐'} ${inf.social_handle || '—'}</div>
+              <div class="influencer-handle">${PLATFORM_ICONS[inf.platform]||'🌐'} ${inf.handle || inf.roleLabel || '—'}</div>
             </div>
             <div>
-              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${statusColors[inf.status]};margin-right:4px;"></span>
-              <span style="font-size:var(--text-xs);color:rgba(245,240,232,0.7);">${statusLabels[inf.status]}</span>
+              <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${statusColors[status]||'#27AE60'};margin-right:4px;"></span>
+              <span style="font-size:var(--text-xs);color:rgba(245,240,232,0.7);">${statusLabels[status]||'Actif'}</span>
             </div>
           </div>
 
           <div style="padding:var(--space-4) var(--space-5) var(--space-2);">
             <div style="font-size:var(--text-xs);color:var(--color-text-muted);margin-bottom:var(--space-2);">CODE PROMO</div>
-            <div class="promo-code-badge" onclick="copyCode('${inf.promo_code}')" title="Cliquer pour copier">
-              ${inf.promo_code} 📋
+            <div class="promo-code-badge" onclick="copyCode('${inf.code}')" title="Cliquer pour copier">
+              ${inf.code} 📋
             </div>
             <div style="margin-top:var(--space-2);font-size:var(--text-xs);color:var(--color-text-muted);">
-              Commission: <strong style="color:var(--color-green);">${bpsToPercent(inf.commission_rate_bps)}</strong>
-              ${inf.discount_bps > 0 ? `· Remise acheteur: <strong style="color:var(--color-gold);">${bpsToPercent(inf.discount_bps)}</strong>` : ''}
+              Commission: <strong style="color:var(--color-green);">${rate}%</strong>
+              ${disc > 0 ? `· Remise acheteur: <strong style="color:var(--color-gold);">-${disc}%</strong>` : ''}
             </div>
           </div>
 
           <div class="influencer-stats">
             <div class="inf-stat">
-              <div class="inf-stat-val">${salesHistory.filter(s => s.code === inf.promo_code).length}</div>
+              <div class="inf-stat-val">${salesCount}</div>
               <div class="inf-stat-lbl">Ventes</div>
             </div>
             <div class="inf-stat">
-              <div class="inf-stat-val" style="font-size:0.85rem;">${formatXOF(inf.total_sales_xof).replace(' XOF','')}</div>
-              <div class="inf-stat-lbl">CA (XOF)</div>
+              <div class="inf-stat-val" style="font-size:0.85rem;">${formatXOF(inf.salesVolume).replace(' XOF','')}</div>
+              <div class="inf-stat-lbl">CA Net (XOF)</div>
             </div>
             <div class="inf-stat">
               <div class="inf-stat-val" style="font-size:0.85rem;color:${balance > 0 ? 'var(--color-error)' : 'var(--color-success)'};">${formatXOF(balance).replace(' XOF','')}</div>
@@ -490,7 +459,7 @@
               ${balance > 0 ? `⚠️ ${formatXOF(balance)} dû` : '✅ Soldé'}
             </span>
             <div style="display:flex;gap:var(--space-2);">
-              <button class="btn btn-ghost btn-sm" onclick="openDetail('${inf.id}')" title="Détail">👁</button>
+              <button class="btn btn-ghost btn-sm" onclick="openDetail('${inf.id}')" title="Rapport & Détail">📊</button>
               <button class="btn btn-ghost btn-sm" onclick="openEditModal('${inf.id}')" title="Modifier">✏️</button>
               <button class="btn btn-ghost btn-sm" onclick="deleteInfluencer('${inf.id}')" title="Supprimer" style="color:var(--color-error);">🗑️</button>
               ${balance > 0 ? `<button class="btn btn-primary btn-sm" onclick="openPayoutModal('${inf.id}')">💸 Payer</button>` : ''}
@@ -502,6 +471,7 @@
   }
 
   function renderSalesTable() {
+    const salesHistory = getUnifiedSales();
     const tbody = document.getElementById('salesTableBody');
     if (salesHistory.length === 0) {
       document.getElementById('noSales').style.display = 'block';
@@ -510,16 +480,16 @@
     }
     document.getElementById('noSales').style.display = 'none';
     tbody.innerHTML = salesHistory.map(s => `
-      <tr>
+      <tr style="${s.status === 'cancelled' ? 'opacity:0.6;text-decoration:line-through;' : ''}">
         <td>${new Date(s.date).toLocaleDateString('fr-FR')}</td>
         <td><span class="promo-code-badge" style="font-size:var(--text-xs);padding:2px 10px;">${s.code}</span></td>
-        <td><strong>${s.influencer}</strong></td>
-        <td>${s.buyer_name}</td>
-        <td style="font-family:monospace;">${s.buyer_phone}</td>
-        <td><a href="#" style="color:var(--color-green);">${s.order}</a></td>
-        <td><strong>${formatXOF(s.order_total_xof)}</strong></td>
-        <td style="color:var(--color-success);">${s.discount_xof > 0 ? '-' + formatXOF(s.discount_xof) : '—'}</td>
-        <td><strong style="color:var(--color-gold);">${formatXOF(s.commission_xof)}</strong></td>
+        <td><strong>${s.partnerName}</strong></td>
+        <td>${s.buyerName}</td>
+        <td style="font-family:monospace;">${s.buyerPhone || '—'}</td>
+        <td><a href="../facture.html?id=${encodeURIComponent(s.orderId)}" target="_blank" style="color:var(--color-green);font-weight:700;">${s.orderId}</a></td>
+        <td><strong>${formatXOF(s.netAmountXof)}</strong> <span style="font-size:10px;color:var(--color-text-muted);">(Brut ${formatXOF(s.subtotalXof)})</span></td>
+        <td style="color:var(--color-success);">${s.discountXof > 0 ? '-' + formatXOF(s.discountXof) : '—'}</td>
+        <td><strong style="color:var(--color-gold);">${s.status === 'cancelled' ? 'Annulée (0)' : formatXOF(s.commissionXof)}</strong></td>
       </tr>
     `).join('');
   }
@@ -527,14 +497,14 @@
   // ── Modal handlers ──
   function openCreateModal() {
     editingId = null;
-    document.getElementById('modalTitle').textContent = 'Nouvel influenceur';
+    document.getElementById('modalTitle').textContent = 'Nouvel influenceur / Partenaire';
     document.getElementById('editId').value      = '';
     document.getElementById('infName').value     = '';
     document.getElementById('infPhone').value    = '';
     document.getElementById('infHandle').value   = '';
     document.getElementById('infCode').value     = '';
-    document.getElementById('infCommission').value = '10';
-    document.getElementById('infDiscount').value   = '0';
+    document.getElementById('infCommission').value = '15';
+    document.getElementById('infDiscount').value   = '5';
     document.getElementById('infStatus').value     = 'active';
     document.getElementById('infNotes').value      = '';
     updatePreview();
@@ -542,30 +512,29 @@
   }
 
   function openEditModal(id) {
-    const inf = influencers.find(i => i.id === id);
+    const inf = getUnifiedPartners().find(i => i.id === id);
     if (!inf) return;
     editingId = id;
-    document.getElementById('modalTitle').textContent       = 'Modifier l\'influenceur';
-    document.getElementById('infName').value                = inf.name;
-    document.getElementById('infPhone').value               = inf.phone;
-    document.getElementById('infPlatform').value            = inf.platform;
-    document.getElementById('infHandle').value              = inf.social_handle || '';
-    document.getElementById('infCode').value                = inf.promo_code;
-    document.getElementById('infCommission').value          = inf.commission_rate_bps / 100;
-    document.getElementById('infDiscount').value            = inf.discount_bps / 100;
-    document.getElementById('infStatus').value              = inf.status;
+    document.getElementById('modalTitle').textContent       = 'Modifier le partenaire';
+    document.getElementById('infName').value                = inf.name || '';
+    document.getElementById('infPhone').value               = inf.phone || '';
+    document.getElementById('infPlatform').value            = inf.platform || 'instagram';
+    document.getElementById('infHandle').value              = inf.handle || '';
+    document.getElementById('infCode').value                = inf.code || '';
+    document.getElementById('infCommission').value          = inf.rate != null ? inf.rate : (inf.commissionPercent || 15);
+    document.getElementById('infDiscount').value            = inf.discountPercent != null ? inf.discountPercent : 5;
+    document.getElementById('infStatus').value              = inf.status || 'active';
     document.getElementById('infNotes').value               = inf.notes || '';
     updatePreview();
     document.getElementById('influencerModal').classList.add('active');
   }
 
   function deleteInfluencer(id) {
-    if (confirm('Voulez-vous vraiment supprimer cet influenceur ?')) {
-      influencers = influencers.filter(i => i.id !== id);
-      persistData();
+    if (confirm('Voulez-vous vraiment supprimer ce partenaire et son code promo ?')) {
+      AdminStore.deletePartner(id);
       renderGrid();
       updateSummary();
-      showToast('Influenceur supprimé.');
+      showToast('Partenaire supprimé.');
     }
   }
 
@@ -574,7 +543,7 @@
   function generateCode() {
     const name = document.getElementById('infName').value || 'ABP';
     const base  = name.toUpperCase().replace(/\s+/g,'').replace(/[^A-Z]/g,'').substring(0,5);
-    const suffix = Math.random().toString(36).substring(2,5).toUpperCase();
+    const suffix = Math.floor(10 + Math.random() * 90);
     document.getElementById('infCode').value = base + suffix;
     updatePreview();
   }
@@ -588,7 +557,6 @@
     document.getElementById('previewDiscount').textContent   = disc > 0 ? `-${disc}% remise` : 'Pas de remise';
   }
 
-  // Auto-uppercase code
   document.getElementById('infCode')?.addEventListener('input', e => {
     e.target.value = e.target.value.toUpperCase();
     updatePreview();
@@ -608,33 +576,36 @@
       return;
     }
 
+    const conflict = getUnifiedPartners().find(p => (p.code || '').toUpperCase() === code && p.id !== editingId);
+    if (conflict) {
+      showToast(`Le code "${code}" est déjà attribué à ${conflict.name}.`, 'error');
+      return;
+    }
+
+    const rateVal = parseFloat(document.getElementById('infCommission').value) || 15;
+    const discVal = parseFloat(document.getElementById('infDiscount').value) || 0;
+
     const data = {
-      name, phone,
-      social_handle:       document.getElementById('infHandle').value.trim(),
-      platform:            document.getElementById('infPlatform').value,
-      promo_code:          code,
-      commission_rate_bps: Math.round(parseFloat(document.getElementById('infCommission').value) * 100),
-      discount_bps:        Math.round(parseFloat(document.getElementById('infDiscount').value) * 100),
-      status:              document.getElementById('infStatus').value,
-      notes:               document.getElementById('infNotes').value.trim(),
+      name,
+      phone,
+      handle: document.getElementById('infHandle').value.trim(),
+      platform: document.getElementById('infPlatform').value,
+      code: code,
+      rate: rateVal,
+      commissionPercent: rateVal,
+      discountPercent: discVal,
+      status: document.getElementById('infStatus').value,
+      notes: document.getElementById('infNotes').value.trim()
     };
 
     if (editingId) {
-      // Update
-      const idx = influencers.findIndex(i => i.id === editingId);
-      if (idx > -1) influencers[idx] = { ...influencers[idx], ...data };
-      showToast('Influenceur mis à jour !');
+      AdminStore.updatePartner(editingId, data);
+      showToast('Partenaire mis à jour et synchronisé !');
     } else {
-      // Create
-      influencers.unshift({
-        id: 'inf-' + Date.now(),
-        total_sales_xof: 0, total_commission_xof: 0, total_paid_xof: 0,
-        ...data
-      });
-      showToast('Influenceur créé avec succès !');
+      AdminStore.addPartner({ ...data, role: 'influencer' });
+      showToast('Partenaire et code promo activés avec succès !');
     }
 
-    persistData();
     closeModal();
     renderGrid();
     updateSummary();
@@ -642,11 +613,11 @@
 
   // ── Payout Modal ──
   function openPayoutModal(id) {
-    const inf = influencers.find(i => i.id === id);
+    const inf = getUnifiedPartners().find(i => i.id === id);
     if (!inf) return;
-    const balance = inf.total_commission_xof - inf.total_paid_xof;
+    const balance = Math.max(0, (Number(inf.commissionDue) || 0) - (Number(inf.paidAmount) || 0));
     document.getElementById('payoutInfluencerId').value  = id;
-    document.getElementById('payoutInfluencerName').textContent = inf.name;
+    document.getElementById('payoutInfluencerName').textContent = `${inf.name} (${inf.code})`;
     document.getElementById('payoutBalance').textContent = formatXOF(balance);
     document.getElementById('payoutAmount').value        = balance;
     document.getElementById('payoutRef').value           = '';
@@ -658,58 +629,63 @@
 
   function savePayout() {
     const id     = document.getElementById('payoutInfluencerId').value;
-    const amount = parseInt(document.getElementById('payoutAmount').value);
+    const amount = parseInt(document.getElementById('payoutAmount').value, 10);
     const method = document.getElementById('payoutMethod').value;
     const ref    = document.getElementById('payoutRef').value;
+    const notes  = document.getElementById('payoutNotes').value;
 
     if (!amount || amount <= 0) { showToast('Montant invalide','error'); return; }
 
-    const inf = influencers.find(i => i.id === id);
-    if (inf) {
-      inf.total_paid_xof += amount;
-      showToast(`💸 Paiement de ${formatXOF(amount)} enregistré pour ${inf.name}`);
+    const updated = AdminStore.recordPayout(id, amount, method, ref, notes);
+    if (updated) {
+      showToast(`💸 Paiement de ${formatXOF(amount)} enregistré pour ${updated.name}`);
     }
 
-    persistData();
     closePayoutModal();
     renderGrid();
     updateSummary();
   }
 
-  // ── Detail Modal ──
+  // ── Detail & Report Modal ──
   function openDetail(id) {
-    const inf = influencers.find(i => i.id === id);
-    if (!inf) return;
-    const sales = salesHistory.filter(s => s.code === inf.promo_code);
-    const balance = inf.total_commission_xof - inf.total_paid_xof;
+    const rep = AdminStore.getPartnerReportSummary(id);
+    if (!rep) return;
+    const { partner: inf, sales, metrics, whatsappMessage } = rep;
+    const waPhone = (inf.phone || '').replace(/[^0-9]/g, '');
+    const waHref = (waPhone ? `https://wa.me/${waPhone}?text=` : 'https://wa.me/?text=') + encodeURIComponent(whatsappMessage);
 
-    document.getElementById('detailTitle').textContent = `${PLATFORM_ICONS[inf.platform]||''} ${inf.name}`;
+    document.getElementById('detailTitle').textContent = `${PLATFORM_ICONS[inf.platform]||'🌟'} ${inf.name} — Rapport Vendeur`;
     document.getElementById('detailBody').innerHTML = `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);margin-bottom:var(--space-5);">
-        <div><strong>Téléphone:</strong> ${inf.phone}</div>
-        <div><strong>Réseau:</strong> ${PLATFORM_ICONS[inf.platform]} ${inf.social_handle}</div>
-        <div><strong>Code promo:</strong> <span class="promo-code-badge" style="font-size:0.75rem;">${inf.promo_code}</span></div>
-        <div><strong>Statut:</strong> ${inf.status}</div>
-        <div><strong>Commission:</strong> ${bpsToPercent(inf.commission_rate_bps)}</div>
-        <div><strong>Remise acheteur:</strong> ${inf.discount_bps > 0 ? bpsToPercent(inf.discount_bps) : 'Aucune'}</div>
+        <div><strong>Téléphone:</strong> ${inf.phone || '—'}</div>
+        <div><strong>Identifiant / Zone:</strong> ${inf.handle || '—'} · ${inf.zone || 'Abidjan'}</div>
+        <div><strong>Code promo:</strong> <span class="promo-code-badge" style="font-size:0.75rem;">${inf.code}</span></div>
+        <div><strong>Statut:</strong> ${inf.status || 'active'}</div>
+        <div><strong>Commission:</strong> ${inf.rate || 15}% (sur Net Art. 3)</div>
+        <div><strong>Remise acheteur:</strong> ${(inf.discountPercent || 0) > 0 ? '-' + inf.discountPercent + '%' : 'Aucune'}</div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-4);margin-bottom:var(--space-5);">
-        <div class="stat-card"><div class="stat-label">Total Ventes</div><div class="stat-value" style="font-size:var(--text-xl);">${formatXOF(inf.total_sales_xof)}</div></div>
-        <div class="stat-card"><div class="stat-label">Commissions</div><div class="stat-value" style="font-size:var(--text-xl);">${formatXOF(inf.total_commission_xof)}</div></div>
-        <div class="stat-card" style="--accent:${balance > 0 ? 'var(--color-error)' : 'var(--color-success)'}"><div class="stat-label">Solde dû</div><div class="stat-value" style="font-size:var(--text-xl);color:${balance > 0 ? 'var(--color-error)':'var(--color-success)'};">${formatXOF(balance)}</div></div>
+        <div class="stat-card"><div class="stat-label">CA Net Cumulé</div><div class="stat-value" style="font-size:var(--text-xl);">${formatXOF(metrics.cumulativeNetVolumeXof)}</div></div>
+        <div class="stat-card"><div class="stat-label">Commissions (${inf.rate || 15}%)</div><div class="stat-value" style="font-size:var(--text-xl);">${formatXOF(metrics.cumulativeCommissionDueXof)}</div></div>
+        <div class="stat-card" style="--accent:${metrics.pendingBalanceXof > 0 ? 'var(--color-error)' : 'var(--color-success)'}"><div class="stat-label">Solde dû</div><div class="stat-value" style="font-size:var(--text-xl);color:${metrics.pendingBalanceXof > 0 ? 'var(--color-error)':'var(--color-success)'};">${formatXOF(metrics.pendingBalanceXof)}</div></div>
+      </div>
+      <div style="margin-bottom:var(--space-4);display:flex;gap:8px;flex-wrap:wrap;">
+        <a href="${waHref}" target="_blank" class="btn btn-sm" style="background:#25D366;color:#fff;text-decoration:none;">💬 Envoyer Relevé WhatsApp</a>
+        <button class="btn btn-outline btn-sm" onclick="window.print()">🖨️ Imprimer / PDF</button>
       </div>
       <h4 style="font-family:var(--font-display);margin-bottom:var(--space-3);">Achats référés (${sales.length})</h4>
-      ${sales.length === 0 ? '<p style="color:var(--color-text-muted);">Aucun achat pour l\'instant.</p>' : `
+      ${sales.length === 0 ? '<p style="color:var(--color-text-muted);">Aucun nouvel achat suivi pour l\'instant.</p>' : `
       <table class="table" style="font-size:var(--text-xs);">
-        <thead><tr><th>Date</th><th>Acheteur</th><th>Téléphone</th><th>Commande</th><th>Montant</th><th>Commission</th></tr></thead>
+        <thead><tr><th>Date</th><th>Acheteur</th><th>Commande</th><th>Brut</th><th>Net</th><th>Commission</th><th>Statut</th></tr></thead>
         <tbody>${sales.map(s => `
-          <tr>
+          <tr style="${s.status === 'cancelled' ? 'opacity:0.6;text-decoration:line-through;' : ''}">
             <td>${new Date(s.date).toLocaleDateString('fr-FR')}</td>
-            <td><strong>${s.buyer_name}</strong></td>
-            <td>${s.buyer_phone}</td>
-            <td style="color:var(--color-green);">${s.order}</td>
-            <td>${formatXOF(s.order_total_xof)}</td>
-            <td style="color:var(--color-gold);font-weight:700;">${formatXOF(s.commission_xof)}</td>
+            <td><strong>${s.buyerName}</strong></td>
+            <td><a href="../facture.html?id=${encodeURIComponent(s.orderId)}" target="_blank" style="color:var(--color-green);">${s.orderId}</a></td>
+            <td>${formatXOF(s.subtotalXof)}</td>
+            <td><strong>${formatXOF(s.netAmountXof)}</strong></td>
+            <td style="color:var(--color-gold);font-weight:700;">${s.status === 'cancelled' ? '0 XOF' : formatXOF(s.commissionXof)}</td>
+            <td>${s.status === 'cancelled' ? 'Annulée' : (s.status === 'validated' ? 'Livrée ✓' : 'En cours')}</td>
           </tr>
         `).join('')}</tbody>
       </table>`}
@@ -733,12 +709,10 @@
 
   function filterInfluencers() { renderGrid(); }
 
-  // ── Copy code ──
   function copyCode(code) {
     navigator.clipboard?.writeText(code).then(() => showToast(`Code "${code}" copié ! 📋`));
   }
 
-  // ── Toast ──
   function showToast(msg, type = 'success') {
     const tc = document.getElementById('toastContainer');
     const t  = document.createElement('div');
@@ -749,12 +723,16 @@
     setTimeout(() => t.remove(), 3500);
   }
 
+  // ── Live Sync Listeners ──
+  window.addEventListener('abp_partners_updated', () => { updateSummary(); renderGrid(); });
+  window.addEventListener('abp_sales_updated', () => { updateSummary(); renderGrid(); renderSalesTable(); });
+  window.addEventListener('abp_payouts_updated', () => { updateSummary(); renderGrid(); });
+
   // ── Init ──
   updateSummary();
   renderGrid();
   renderSalesTable();
 
-  // Close modals on backdrop click
   ['influencerModal','payoutModal','detailModal'].forEach(id => {
     document.getElementById(id)?.addEventListener('click', e => {
       if (e.target === e.currentTarget) document.getElementById(id).classList.remove('active');

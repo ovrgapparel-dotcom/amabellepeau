@@ -104,7 +104,7 @@ function buildWhatsAppMessage(orderData) {
 ----------------------------------------
 📦 *DÉTAIL DU PANIER :*
 ${items}
-----------------------------------------
+----------------------------------------${orderData.promoCode ? `\n🏷️ *Code Promo (${orderData.promoCode}) :* -${formatXOF(orderData.discount || 0)}` : ''}
 💰 *TOTAL À PAYER :* ${formatXOF(orderData.total || 0)}
 ----------------------------------------
 Merci de me confirmer la disponibilité et le créneau de livraison ! ✨`;

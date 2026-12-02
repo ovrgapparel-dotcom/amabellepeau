@@ -767,18 +767,26 @@
             </h2>
             <span style="font-size:12px;color:rgba(255,255,255,0.7);">Règle commerciale MVP validée</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--space-4);align-items:center;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:var(--space-4);align-items:center;">
             <div>
-              <label class="form-label" style="color:rgba(255,255,255,0.8);">Volume de Vente à Simuler (XOF)</label>
-              <input type="number" id="calcInputVolume" class="form-input" value="1000000" step="50000" oninput="calculateCommissionBreakdown()" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(201,168,76,0.5);">
+              <label class="form-label" style="color:rgba(255,255,255,0.8);">Volume Brut Commande (XOF)</label>
+              <input type="number" id="calcInputVolume" class="form-input" value="100000" step="5000" oninput="calculateCommissionBreakdown()" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(201,168,76,0.5);">
             </div>
-            <div style="background:rgba(0,0,0,0.3);padding:var(--space-3) var(--space-4);border-radius:var(--radius-lg);border:1px solid rgba(201,168,76,0.3);">
-              <div style="font-size:11px;color:rgba(255,255,255,0.6);text-transform:uppercase;">Commission AMABELLEPEAU (15%)</div>
-              <div style="font-family:var(--font-display);font-size:var(--text-xl);font-weight:700;color:var(--color-gold);" id="calcResultCommission">150 000 XOF</div>
+            <div>
+              <label class="form-label" style="color:rgba(255,255,255,0.8);">Remise Code Promo (%)</label>
+              <input type="number" id="calcInputPromoDiscount" class="form-input" value="5" min="0" max="50" oninput="calculateCommissionBreakdown()" style="background:rgba(255,255,255,0.1);color:#fff;border-color:rgba(201,168,76,0.5);">
             </div>
             <div style="background:rgba(0,0,0,0.3);padding:var(--space-3) var(--space-4);border-radius:var(--radius-lg);border:1px solid rgba(255,255,255,0.2);">
-              <div style="font-size:11px;color:rgba(255,255,255,0.6);text-transform:uppercase;">Reversement Marchand (85%)</div>
-              <div style="font-family:var(--font-display);font-size:var(--text-xl);font-weight:700;color:#27AE60;" id="calcResultPayout">850 000 XOF</div>
+              <div style="font-size:11px;color:rgba(255,255,255,0.6);text-transform:uppercase;">Net Facturé (Base Art. 3)</div>
+              <div style="font-family:var(--font-display);font-size:var(--text-xl);font-weight:700;color:#fff;" id="calcResultNetBase">95 000 XOF</div>
+            </div>
+            <div style="background:rgba(0,0,0,0.3);padding:var(--space-3) var(--space-4);border-radius:var(--radius-lg);border:1px solid rgba(201,168,76,0.3);">
+              <div style="font-size:11px;color:rgba(255,255,255,0.6);text-transform:uppercase;">Commission Vendeur (15%)</div>
+              <div style="font-family:var(--font-display);font-size:var(--text-xl);font-weight:700;color:var(--color-gold);" id="calcResultCommission">14 250 XOF</div>
+            </div>
+            <div style="background:rgba(0,0,0,0.3);padding:var(--space-3) var(--space-4);border-radius:var(--radius-lg);border:1px solid rgba(255,255,255,0.2);">
+              <div style="font-size:11px;color:rgba(255,255,255,0.6);text-transform:uppercase;">Part Boutique (Net - Comm.)</div>
+              <div style="font-family:var(--font-display);font-size:var(--text-xl);font-weight:700;color:#27AE60;" id="calcResultPayout">80 750 XOF</div>
             </div>
           </div>
         </div>
@@ -936,7 +944,10 @@
             <h1>Réseau Commercial & Suivi des Commissions</h1>
             <p>Gestion des représentants par commune, ventilation du chiffre d'affaires et reversements Wave / Orange Money.</p>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="openAddRepModal()">+ Nouveau Partenaire & Code</button>
+          <div style="display:flex;gap:var(--space-2);flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" onclick="exportGlobalPartnersCSV()">📥 Exporter Rapport CSV</button>
+            <button class="btn btn-primary btn-sm" onclick="openAddRepModal()">+ Nouveau Partenaire & Code</button>
+          </div>
         </div>
 
         <div class="stats-grid-6">
@@ -982,6 +993,62 @@
                 </tr>
               </thead>
               <tbody id="representativesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Journal des Ventes Attribuées par Code Promo -->
+        <div class="admin-card" style="margin-top:var(--space-6);">
+          <div class="admin-card-header" style="flex-wrap:wrap;gap:var(--space-3);">
+            <div>
+              <h2 class="admin-card-title">🧾 Journal des Ventes par Code Promo (Suivi Temps Réel)</h2>
+              <p style="font-size:12px;color:var(--color-text-muted);margin:2px 0 0;">Calcul Art. 3 : Commission de 15% calculée sur le montant net hors remise client et hors frais de livraison. Les commandes annulées sont exclues.</p>
+            </div>
+            <select id="salesPartnerFilter" class="form-select" style="max-width:240px;font-size:12px;" onchange="renderPartnerSalesLedger()">
+              <option value="all">Tous les partenaires & codes</option>
+            </select>
+          </div>
+          <div class="table-container">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>N° Commande</th>
+                  <th>Code Promo</th>
+                  <th>Vendeur / Partenaire</th>
+                  <th>Client</th>
+                  <th>Brut</th>
+                  <th>Remise</th>
+                  <th>Net Base (Art. 3)</th>
+                  <th>Commission</th>
+                  <th>Statut</th>
+                </tr>
+              </thead>
+              <tbody id="partnerSalesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Historique des Paiements Wave / OM -->
+        <div class="admin-card" style="margin-top:var(--space-6);">
+          <div class="admin-card-header">
+            <h2 class="admin-card-title">💳 Historique des Reversements Wave / Orange Money</h2>
+            <span style="font-size:12px;color:var(--color-text-muted);">Seuil minimum de règlement : 2 000 XOF (Art. 4)</span>
+          </div>
+          <div class="table-container">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Bénéficiaire</th>
+                  <th>Code</th>
+                  <th>Méthode</th>
+                  <th>Référence</th>
+                  <th>Montant Versé</th>
+                  <th>Statut</th>
+                </tr>
+              </thead>
+              <tbody id="partnerPayoutsTableBody"></tbody>
             </table>
           </div>
         </div>
@@ -1596,12 +1663,49 @@
               <span style="font-size:10px;color:var(--color-text-muted);">Réduction appliquée avec son code (ex: 5% ou 10%)</span>
             </div>
           </div>
+
+          <div class="form-group">
+            <label class="form-label">Statut du Code & Partenariat</label>
+            <select id="partnerInputStatus" class="form-select">
+              <option value="active">● Actif (Code utilisable en caisse)</option>
+              <option value="inactive">○ Inactif / En pause</option>
+              <option value="suspended">⛔ Suspendu</option>
+            </select>
+          </div>
         </div>
         <div class="admin-modal-header" style="justify-content:flex-end;gap:var(--space-3);background:var(--color-surface-alt);">
           <button type="button" class="btn btn-ghost btn-sm" onclick="closePartnerModal()">Annuler</button>
           <button type="submit" class="btn btn-primary btn-sm" id="btnSubmitPartner">Enregistrer le Partenaire</button>
         </div>
       </form>
+    </div>
+  </div>
+
+
+  <!-- Modal Rapport Récapitulatif Vendeur & Commissions -->
+  <div class="admin-modal-overlay" id="modalPartnerReportOverlay">
+    <div class="admin-modal" style="max-width:780px;">
+      <div class="admin-modal-header" style="background:linear-gradient(135deg,#0D1A0D,#1B4D1E);color:#FAF7F2;">
+        <div>
+          <h3 class="admin-modal-title" id="reportPartnerModalTitle" style="color:#C9A84C;">📊 Rapport Récapitulatif Vendeur</h3>
+          <div id="reportPartnerModalSub" style="font-size:12px;color:rgba(245,240,232,0.75);margin-top:2px;">Détail des ventes, calcul net Art. 3 et solde à verser</div>
+        </div>
+        <button class="admin-modal-close" onclick="closePartnerReportModal()" style="color:#FAF7F2;">&times;</button>
+      </div>
+      <div class="admin-modal-body" id="partnerReportBody" style="max-height:70vh;overflow-y:auto;">
+        <!-- Filled dynamically -->
+      </div>
+      <div class="admin-modal-header" style="justify-content:space-between;flex-wrap:wrap;gap:var(--space-2);background:var(--color-surface-alt);">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a id="reportWaShareBtn" href="#" target="_blank" class="btn btn-sm" style="background:#25D366;color:#fff;text-decoration:none;font-weight:700;">💬 Envoyer par WhatsApp</a>
+          <button type="button" class="btn btn-outline btn-sm" id="reportExportCsvBtn">📥 Export CSV</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">🖨️ Imprimer / PDF</button>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-primary btn-sm" id="reportPayBtn">💳 Enregistrer un Versement</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="closePartnerReportModal()">Fermer</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1775,9 +1879,15 @@
 
     function calculateCommissionBreakdown() {
       const input = document.getElementById('calcInputVolume');
-      const vol = Number(input.value) || 0;
-      const comm = Math.round(vol * 0.15);
-      const payout = vol - comm;
+      const discInput = document.getElementById('calcInputPromoDiscount');
+      const vol = Number(input?.value) || 0;
+      const discPct = Math.max(0, Math.min(50, Number(discInput?.value ?? 5)));
+      const discount = Math.round((vol * discPct) / 100);
+      const netBase = Math.max(0, vol - discount);
+      const comm = Math.round(netBase * 0.15);
+      const payout = Math.max(0, netBase - comm);
+      const netEl = document.getElementById('calcResultNetBase');
+      if (netEl) netEl.textContent = new Intl.NumberFormat('fr-FR').format(netBase) + ' XOF';
       document.getElementById('calcResultCommission').textContent = new Intl.NumberFormat('fr-FR').format(comm) + ' XOF';
       document.getElementById('calcResultPayout').textContent = new Intl.NumberFormat('fr-FR').format(payout) + ' XOF';
     }
@@ -2474,10 +2584,10 @@
 
     function renderAdminRepresentatives() {
       const partners = AdminStore.getPartners();
-      const totalSales = partners.reduce((a, r) => a + (r.salesVolume || 0), 0);
-      const totalDue = partners.reduce((a, r) => a + (r.commissionDue || 0), 0);
-      const totalPaid = partners.reduce((a, r) => a + (r.paidAmount || 0), 0);
-      const totalPending = partners.reduce((a, r) => a + (r.pendingBalance || 0), 0);
+      const totalSales = partners.reduce((a, r) => a + (Number(r.salesVolume) || 0), 0);
+      const totalDue = partners.reduce((a, r) => a + (Number(r.commissionDue) || 0), 0);
+      const totalPaid = partners.reduce((a, r) => a + (Number(r.paidAmount) || 0), 0);
+      const totalPending = partners.reduce((a, r) => a + (Number(r.pendingBalance) || 0), 0);
 
       document.getElementById('statRepTotalSales').textContent = new Intl.NumberFormat('fr-FR').format(totalSales) + ' XOF';
       document.getElementById('statRepTotalDue').textContent = new Intl.NumberFormat('fr-FR').format(totalDue) + ' XOF';
@@ -2485,40 +2595,276 @@
       document.getElementById('statRepTotalPending').textContent = new Intl.NumberFormat('fr-FR').format(totalPending) + ' XOF';
 
       const body = document.getElementById('representativesTableBody');
-      if (!body) return;
-      body.innerHTML = partners.map(r => {
-        const roleIcon = r.role === 'influencer' ? '🌟' : (r.role === 'reseller' ? '🏪' : '👔');
+      if (body) {
+        body.innerHTML = partners.map(r => {
+          const roleIcon = r.role === 'influencer' ? '🌟' : (r.role === 'reseller' ? '🏪' : '👔');
+          const statusColor = r.status === 'active' ? '#27AE60' : '#E67E22';
+          const statusTxt = r.status === 'active' ? 'Actif' : (r.status === 'suspended' ? 'Suspendu' : 'Pause');
+          return `
+            <tr>
+              <td>
+                <strong>${r.name}</strong><br>
+                <span style="font-size:11px;color:var(--color-forest);font-weight:600;">${roleIcon} ${r.roleLabel || 'Partenaire'}</span>
+                <span style="font-size:10px;color:${statusColor};margin-left:4px;font-weight:700;">● ${statusTxt}</span>
+              </td>
+              <td>
+                <span style="font-family:monospace;font-weight:700;background:rgba(201,168,76,0.15);padding:3px 8px;border-radius:4px;border:1px dashed var(--color-gold);color:var(--color-gold);cursor:pointer;" title="Cliquer pour copier" onclick="navigator.clipboard.writeText('${r.code}');showAdminToast('Code ${r.code} copié !');">
+                  ${r.code} 📋
+                </span><br>
+                <span style="font-size:10px;color:var(--color-text-muted);">Remise client : -${r.discountPercent != null ? r.discountPercent : 5}%</span>
+              </td>
+              <td>
+                <div style="font-size:12px;font-weight:600;">${r.zone || 'Abidjan'}</div>
+                <div style="font-size:11px;color:var(--color-text-muted);">${r.phone || ''}</div>
+              </td>
+              <td>${r.salesCount || 0} ventes</td>
+              <td><strong>${new Intl.NumberFormat('fr-FR').format(r.salesVolume || 0)} XOF</strong></td>
+              <td>
+                <span class="status-badge approved">${r.rate || 15}%</span><br>
+                <span style="font-size:11px;color:var(--color-gold);font-weight:700;">${new Intl.NumberFormat('fr-FR').format(r.commissionDue || 0)} XOF</span>
+              </td>
+              <td style="color:#27AE60;font-weight:700;">${new Intl.NumberFormat('fr-FR').format(r.paidAmount || 0)} XOF</td>
+              <td style="color:${(r.pendingBalance || 0) > 0 ? '#E74C3C' : '#27AE60'};font-weight:700;">
+                ${new Intl.NumberFormat('fr-FR').format(r.pendingBalance || 0)} XOF
+                ${(r.pendingBalance > 0 && r.pendingBalance < 2000) ? '<div style="font-size:10px;color:#E67E22;font-weight:500;">&lt; Seuil 2 000</div>' : ''}
+              </td>
+              <td>
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                  <button class="btn-action" onclick="openPartnerReportModal('${r.id}')" title="Rapport Vendeur & Calcul">📊 Rapport</button>
+                  <button class="btn-action btn-action-primary" onclick="openPayoutModal('${r.id}', '${r.name.replace(/'/g, "\'")}', ${r.pendingBalance || 0}, '${r.code}')">💳 Verser</button>
+                  <a href="../commission-agreement.html" target="_blank" class="btn-action" title="Contrat de Partenariat Commercial">📄</a>
+                  <button class="btn-action" onclick="openEditPartnerModal('${r.id}')" title="Modifier">✏️</button>
+                  <button class="btn-action btn-action-danger" onclick="deletePartnerItem('${r.id}')" title="Supprimer">🗑️</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // Sync filter dropdown & render sales & payouts ledgers
+      const filterEl = document.getElementById('salesPartnerFilter');
+      if (filterEl) {
+        const currentVal = filterEl.value || 'all';
+        filterEl.innerHTML = '<option value="all">Tous les partenaires & codes</option>' +
+          partners.map(p => `<option value="${p.id}">${p.name} (${p.code})</option>`).join('') +
+          '<option value="_house">Codes Boutique (BEAUTE10, AMABELLE20, WELCOME)</option>';
+        filterEl.value = currentVal;
+      }
+
+      renderPartnerSalesLedger();
+      renderPartnerPayoutsLedger();
+    }
+
+    function renderPartnerSalesLedger() {
+      const tbody = document.getElementById('partnerSalesTableBody');
+      if (!tbody || typeof AdminStore === 'undefined') return;
+
+      let sales = AdminStore.getPartnerSales();
+      const filterVal = document.getElementById('salesPartnerFilter')?.value || 'all';
+      if (filterVal === '_house') {
+        sales = sales.filter(s => !s.partnerId);
+      } else if (filterVal !== 'all') {
+        sales = sales.filter(s => s.partnerId === filterVal);
+      }
+
+      if (sales.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;padding:24px;color:var(--color-text-muted);">Aucune commande avec code promo enregistrée sur cette session pour le moment. Dès qu'un client valide une commande avec un code promo, elle apparaît ici instantanément.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = sales.map(s => {
+        const d = s.date ? new Date(s.date).toLocaleDateString('fr-FR') : '—';
+        const statusBadge = s.status === 'cancelled'
+          ? '<span class="status-badge" style="background:rgba(192,57,43,0.12);color:#c0392b;">❌ Annulée (Exclue)</span>'
+          : (s.status === 'validated'
+              ? '<span class="status-badge approved">✅ Livrée & Validée</span>'
+              : '<span class="status-badge pending">⏳ En cours livraison</span>');
         return `
-          <tr>
-            <td>
-              <strong>${r.name}</strong><br>
-              <span style="font-size:11px;color:var(--color-forest);font-weight:600;">${roleIcon} ${r.roleLabel || 'Partenaire'}</span>
-            </td>
-            <td>
-              <span style="font-family:monospace;font-weight:700;background:rgba(201,168,76,0.15);padding:3px 8px;border-radius:4px;border:1px dashed var(--color-gold);color:var(--color-gold);cursor:pointer;" title="Cliquer pour copier" onclick="navigator.clipboard.writeText('${r.code}');showAdminToast('Code ${r.code} copié !');">
-                ${r.code} 📋
-              </span>
-            </td>
-            <td>
-              <div style="font-size:12px;font-weight:600;">${r.zone || 'Abidjan'}</div>
-              <div style="font-size:11px;color:var(--color-text-muted);">${r.phone || ''}</div>
-            </td>
-            <td>${r.salesCount || 0} ventes</td>
-            <td><strong>${new Intl.NumberFormat('fr-FR').format(r.salesVolume || 0)} XOF</strong></td>
-            <td><span class="status-badge approved">${r.rate || 15}%</span></td>
-            <td style="color:#27AE60;font-weight:700;">${new Intl.NumberFormat('fr-FR').format(r.paidAmount || 0)} XOF</td>
-            <td style="color:${(r.pendingBalance || 0) > 0 ? '#E74C3C' : '#27AE60'};font-weight:700;">${new Intl.NumberFormat('fr-FR').format(r.pendingBalance || 0)} XOF</td>
-            <td>
-              <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                <button class="btn-action btn-action-primary" onclick="openPayoutModal('${r.id}', '${r.name}', ${r.pendingBalance || 0}, '${r.code}')">💳 Verser</button>
-                <a href="../commission-agreement.html" target="_blank" class="btn-action" title="Contrat de Partenariat Commercial">📄</a>
-                <button class="btn-action" onclick="openEditPartnerModal('${r.id}')" title="Modifier">✏️</button>
-                <button class="btn-action btn-action-danger" onclick="deletePartnerItem('${r.id}')" title="Supprimer">🗑️</button>
-              </div>
-            </td>
+          <tr style="${s.status === 'cancelled' ? 'opacity:0.6;text-decoration:line-through;' : ''}">
+            <td style="font-size:12px;">${d}</td>
+            <td><a href="../facture.html?id=${encodeURIComponent(s.orderId)}" target="_blank" style="font-weight:700;color:var(--color-forest);text-decoration:underline;">${s.orderId}</a></td>
+            <td><span style="font-family:monospace;font-weight:700;color:var(--color-gold);background:rgba(201,168,76,0.12);padding:2px 6px;border-radius:4px;">${s.code}</span></td>
+            <td><strong>${s.partnerName}</strong></td>
+            <td>${s.buyerName}<div style="font-size:11px;color:var(--color-text-muted);">${s.buyerPhone || ''}</div></td>
+            <td>${AdminStore.formatXOF(s.subtotalXof)}</td>
+            <td style="color:#27AE60;">-${AdminStore.formatXOF(s.discountXof)}</td>
+            <td><strong>${AdminStore.formatXOF(s.netAmountXof)}</strong></td>
+            <td style="color:var(--color-gold);font-weight:700;">${s.status === 'cancelled' ? '0 XOF' : AdminStore.formatXOF(s.commissionXof)} <span style="font-size:10px;color:var(--color-text-muted);">(${s.commissionRate}%)</span></td>
+            <td>${statusBadge}</td>
           </tr>
         `;
       }).join('');
+    }
+
+    function renderPartnerPayoutsLedger() {
+      const tbody = document.getElementById('partnerPayoutsTableBody');
+      if (!tbody || typeof AdminStore === 'undefined') return;
+
+      const payouts = AdminStore.getPartnerPayouts();
+      if (payouts.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:var(--color-text-muted);">Aucun versement enregistré.</td></tr>';
+        return;
+      }
+
+      const methodMap = { wave: '🌊 Wave CI', orange_money: '🟠 Orange Money', bank: '🏦 Virement Bancaire' };
+      tbody.innerHTML = payouts.map(py => `
+        <tr>
+          <td style="font-size:12px;">${py.date || '—'}</td>
+          <td><strong>${py.partnerName}</strong></td>
+          <td><span style="font-family:monospace;font-weight:700;color:var(--color-gold);">${py.code || '—'}</span></td>
+          <td>${methodMap[py.provider] || py.provider || 'Wave CI'}</td>
+          <td style="font-family:monospace;font-size:11px;">${py.reference || '—'}</td>
+          <td style="color:#27AE60;font-weight:700;">${AdminStore.formatXOF(py.amount)}</td>
+          <td><span class="status-badge approved">✓ Versé</span></td>
+        </tr>
+      `).join('');
+    }
+
+    function openPartnerReportModal(partnerId) {
+      if (typeof AdminStore === 'undefined' || !AdminStore.getPartnerReportSummary) return;
+      const rep = AdminStore.getPartnerReportSummary(partnerId);
+      if (!rep) return;
+
+      const { partner, sales, payouts, metrics, whatsappMessage } = rep;
+      document.getElementById('reportPartnerModalTitle').textContent = `📊 Rapport Vendeur : ${partner.name} (${partner.code})`;
+      document.getElementById('reportPartnerModalSub').textContent = `${partner.roleLabel || 'Partenaire'} · ${partner.zone || 'Abidjan'} · Tél: ${partner.phone || '—'}`;
+
+      const body = document.getElementById('partnerReportBody');
+      body.innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:16px;">
+          <div style="background:#FAF7F2;border:1px solid #E5DDD0;border-radius:10px;padding:12px;">
+            <div style="font-size:10px;text-transform:uppercase;color:#666;font-weight:700;">Ventes Attribuées</div>
+            <div style="font-size:20px;font-weight:700;color:#0D1A0D;">${metrics.cumulativeSalesCount}</div>
+            <div style="font-size:10px;color:#666;">${metrics.deliveredCount} livrées · ${metrics.pendingDeliveryCount} en cours · ${metrics.cancelledCount} annulées</div>
+          </div>
+          <div style="background:#FAF7F2;border:1px solid #E5DDD0;border-radius:10px;padding:12px;">
+            <div style="font-size:10px;text-transform:uppercase;color:#666;font-weight:700;">CA Net Commissionnable</div>
+            <div style="font-size:18px;font-weight:700;color:#0D1A0D;">${AdminStore.formatXOF(metrics.cumulativeNetVolumeXof)}</div>
+            <div style="font-size:10px;color:#666;">Hors remise (-${partner.discountPercent || 5}%)</div>
+          </div>
+          <div style="background:#FAF7F2;border:1px solid #C9A84C;border-radius:10px;padding:12px;">
+            <div style="font-size:10px;text-transform:uppercase;color:#997316;font-weight:700;">Commissions (${partner.rate || 15}%)</div>
+            <div style="font-size:18px;font-weight:700;color:#997316;">${AdminStore.formatXOF(metrics.cumulativeCommissionDueXof)}</div>
+            <div style="font-size:10px;color:#666;">Versé : ${AdminStore.formatXOF(metrics.totalPaidXof)}</div>
+          </div>
+          <div style="background:${metrics.pendingBalanceXof > 0 ? '#FEF2F2' : '#F0FDF4'};border:1px solid ${metrics.pendingBalanceXof > 0 ? '#FCA5A5' : '#86EFAC'};border-radius:10px;padding:12px;">
+            <div style="font-size:10px;text-transform:uppercase;color:${metrics.pendingBalanceXof > 0 ? '#B91C1C' : '#166534'};font-weight:700;">Solde Net à Payer</div>
+            <div style="font-size:18px;font-weight:700;color:${metrics.pendingBalanceXof > 0 ? '#B91C1C' : '#166534'};">${AdminStore.formatXOF(metrics.pendingBalanceXof)}</div>
+            <div style="font-size:10px;color:${metrics.payoutEligible ? '#166534' : '#B45309'};">${metrics.payoutEligible ? '✅ Éligible paiement (≥ 2 000)' : (metrics.pendingBalanceXof > 0 ? '⏳ Reporté (< seuil 2 000)' : '✅ Soldé à jour')}</div>
+          </div>
+        </div>
+
+        <div style="background:#f8f9fa;border-left:4px solid var(--color-gold);padding:10px 14px;border-radius:6px;margin-bottom:16px;font-size:12px;">
+          <strong>Règle de Calcul Contrat (Art. 3 & 4) :</strong> Commission de <strong>${partner.rate || 15}%</strong> calculée sur le montant net facturé (<em>Prix Articles - Remise Client de ${partner.discountPercent || 5}%</em>). Seules les commandes non annulées sont créditées. Paiement mensuel dès 2 000 XOF.
+          ${metrics.trackedOrdersCount > 0 ? `<div style="margin-top:4px;color:#1B4D1E;">Suivi détaillé récent : Brut ${AdminStore.formatXOF(metrics.trackedGrossXof)} − Remise ${AdminStore.formatXOF(metrics.trackedDiscountXof)} = <strong>Net ${AdminStore.formatXOF(metrics.trackedNetXof)}</strong> → Commission calculée : <strong>${AdminStore.formatXOF(metrics.trackedCommissionXof)}</strong></div>` : ''}
+        </div>
+
+        <h4 style="font-size:13px;font-weight:700;margin-bottom:8px;">🧾 Commandes suivies par le code ${partner.code} (${sales.length})</h4>
+        <div class="table-container" style="margin-bottom:16px;border:1px solid var(--color-border);border-radius:8px;">
+          <table class="admin-table" style="font-size:12px;">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Commande</th>
+                <th>Client</th>
+                <th>Brut</th>
+                <th>Remise</th>
+                <th>Net</th>
+                <th>Comm. (${partner.rate || 15}%)</th>
+                <th>Statut</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sales.length === 0 ? '<tr><td colspan="8" style="text-align:center;padding:16px;color:var(--color-text-muted);">Aucune nouvelle commande suivie enregistrée dans le journal détaillé.</td></tr>' : sales.map(s => `
+                <tr style="${s.status === 'cancelled' ? 'opacity:0.6;text-decoration:line-through;' : ''}">
+                  <td>${new Date(s.date).toLocaleDateString('fr-FR')}</td>
+                  <td><a href="../facture.html?id=${encodeURIComponent(s.orderId)}" target="_blank" style="color:var(--color-forest);font-weight:700;">${s.orderId}</a></td>
+                  <td>${s.buyerName}</td>
+                  <td>${AdminStore.formatXOF(s.subtotalXof)}</td>
+                  <td style="color:#27AE60;">-${AdminStore.formatXOF(s.discountXof)}</td>
+                  <td><strong>${AdminStore.formatXOF(s.netAmountXof)}</strong></td>
+                  <td style="color:var(--color-gold);font-weight:700;">${s.status === 'cancelled' ? '0 XOF' : AdminStore.formatXOF(s.commissionXof)}</td>
+                  <td>${s.status === 'cancelled' ? '❌ Annulée' : (s.status === 'validated' ? '✅ Livrée' : '⏳ En cours')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        <h4 style="font-size:13px;font-weight:700;margin-bottom:8px;">💳 Paiements effectués à ce vendeur (${payouts.length})</h4>
+        <div class="table-container" style="border:1px solid var(--color-border);border-radius:8px;">
+          <table class="admin-table" style="font-size:12px;">
+            <thead><tr><th>Date</th><th>Méthode</th><th>Référence</th><th>Montant Versé</th></tr></thead>
+            <tbody>
+              ${payouts.length === 0 ? '<tr><td colspan="4" style="text-align:center;padding:12px;color:var(--color-text-muted);">Aucun versement enregistré pour ce partenaire.</td></tr>' : payouts.map(py => `
+                <tr>
+                  <td>${py.date}</td>
+                  <td>${py.provider}</td>
+                  <td style="font-family:monospace;">${py.reference}</td>
+                  <td style="color:#27AE60;font-weight:700;">${AdminStore.formatXOF(py.amount)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      const waPhone = (partner.phone || '').replace(/[^0-9]/g, '');
+      document.getElementById('reportWaShareBtn').href = (waPhone ? `https://wa.me/${waPhone}?text=` : 'https://wa.me/?text=') + encodeURIComponent(whatsappMessage);
+      document.getElementById('reportExportCsvBtn').onclick = () => exportPartnerReportCSV(partner.id);
+      document.getElementById('reportPayBtn').onclick = () => {
+        closePartnerReportModal();
+        openPayoutModal(partner.id, partner.name, partner.pendingBalance || 0, partner.code);
+      };
+
+      document.getElementById('modalPartnerReportOverlay').classList.add('active');
+    }
+
+    function closePartnerReportModal() {
+      document.getElementById('modalPartnerReportOverlay').classList.remove('active');
+    }
+
+    function exportPartnerReportCSV(partnerId) {
+      const rep = AdminStore.getPartnerReportSummary(partnerId);
+      if (!rep) return;
+      const { partner, sales, metrics } = rep;
+      const lines = [
+        ['RECAPITULATIF VENDEUR AMABELLEPEAU'],
+        ['Nom', partner.name, 'Code Promo', partner.code, 'Role', partner.roleLabel],
+        ['Ventes Cumulees', metrics.cumulativeSalesCount, 'CA Net Cumule (XOF)', metrics.cumulativeNetVolumeXof, 'Commissions (XOF)', metrics.cumulativeCommissionDueXof, 'Deja Verse (XOF)', metrics.totalPaidXof, 'Solde Du (XOF)', metrics.pendingBalanceXof],
+        [],
+        ['Date', 'Commande', 'Code', 'Client', 'Brut (XOF)', 'Remise (XOF)', 'Net Base (XOF)', 'Taux (%)', 'Commission (XOF)', 'Statut']
+      ];
+      sales.forEach(s => {
+        lines.push([s.date, s.orderId, s.code, s.buyerName, s.subtotalXof, s.discountXof, s.netAmountXof, s.commissionRate, s.status === 'cancelled' ? 0 : s.commissionXof, s.status]);
+      });
+      const csv = lines.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rapport-vendeur-${partner.code}-${new Date().toISOString().split('T')[0]}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showAdminToast('Rapport CSV vendeur téléchargé ✓');
+    }
+
+    function exportGlobalPartnersCSV() {
+      const partners = AdminStore.getPartners();
+      const lines = [['Nom', 'Role', 'Code Promo', 'Zone', 'Telephone', 'Remise Client (%)', 'Commission (%)', 'Nb Ventes', 'CA Net (XOF)', 'Commissions Dues (XOF)', 'Deja Verse (XOF)', 'Solde Du (XOF)', 'Statut']];
+      partners.forEach(p => {
+        lines.push([p.name, p.roleLabel, p.code, p.zone, p.phone, p.discountPercent || 5, p.rate || 15, p.salesCount || 0, p.salesVolume || 0, p.commissionDue || 0, p.paidAmount || 0, p.pendingBalance || 0, p.status || 'active']);
+      });
+      const csv = lines.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+      const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `amabellepeau-rapport-commissions-${new Date().toISOString().split('T')[0]}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showAdminToast('Rapport global des commissions téléchargé ✓');
     }
 
     function renderAdminInfluencers() {
@@ -2530,6 +2876,7 @@
       if (!body) return;
       body.innerHTML = partners.map(inf => {
         const roleIcon = inf.role === 'influencer' ? '🌟' : (inf.role === 'reseller' ? '🏪' : '👔');
+        const stColor = inf.status === 'active' ? 'approved' : 'pending';
         return `
           <tr>
             <td>
@@ -2545,16 +2892,17 @@
               <span style="color:var(--color-forest);font-size:12px;">${inf.handle || '@abidjan'}</span><br>
               <span style="font-size:11px;color:var(--color-text-muted);">${inf.zone || inf.phone || ''}</span>
             </td>
-            <td><span class="status-badge approved">-${inf.discountPercent || 5}%</span></td>
+            <td><span class="status-badge approved">-${inf.discountPercent != null ? inf.discountPercent : 5}%</span></td>
             <td><span class="status-badge approved">${inf.rate || inf.commissionPercent || 15}%</span></td>
             <td><strong>${inf.salesCount || inf.usesCount || 0}</strong> utilisations</td>
             <td><strong>${new Intl.NumberFormat('fr-FR').format(inf.salesVolume || inf.salesGenerated || 0)} XOF</strong></td>
             <td style="color:var(--color-gold);font-weight:700;">${new Intl.NumberFormat('fr-FR').format(inf.commissionDue || inf.commissionEarned || 0)} XOF</td>
             <td style="color:${(inf.pendingBalance || 0) > 0 ? '#E74C3C' : '#27AE60'};font-weight:700;">${new Intl.NumberFormat('fr-FR').format(inf.pendingBalance || 0)} XOF</td>
-            <td><span class="status-badge approved">${inf.status || 'active'}</span></td>
+            <td><span class="status-badge ${stColor}">${inf.status || 'active'}</span></td>
             <td>
-              <div style="display:flex;gap:4px;">
-                <button class="btn-action btn-action-primary" onclick="openPayoutModal('${inf.id}', '${inf.name}', ${inf.pendingBalance || 0}, '${inf.code}')">💳 Verser</button>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                <button class="btn-action" onclick="openPartnerReportModal('${inf.id}')" title="Rapport Vendeur">📊</button>
+                <button class="btn-action btn-action-primary" onclick="openPayoutModal('${inf.id}', '${inf.name.replace(/'/g, "\'")}', ${inf.pendingBalance || 0}, '${inf.code}')">💳 Verser</button>
                 <button class="btn-action" onclick="openEditPartnerModal('${inf.id}')" title="Modifier">✏️</button>
                 <button class="btn-action btn-action-danger" onclick="deletePartnerItem('${inf.id}')" title="Retirer">✕</button>
               </div>
@@ -2598,7 +2946,10 @@
       document.getElementById('partnerInputZone').value = p.zone || '';
       document.getElementById('partnerInputHandle').value = p.handle || '';
       document.getElementById('partnerInputRate').value = p.rate || p.commissionPercent || 15;
-      document.getElementById('partnerInputDiscount').value = p.discountPercent || 5;
+      document.getElementById('partnerInputDiscount').value = p.discountPercent != null ? p.discountPercent : 5;
+      if (document.getElementById('partnerInputStatus')) {
+        document.getElementById('partnerInputStatus').value = p.status || 'active';
+      }
 
       document.getElementById('modalPartnerOverlay').classList.add('active');
     }
@@ -2658,8 +3009,17 @@
         handle: document.getElementById('partnerInputHandle').value.trim() || '@abidjan',
         rate: Number(document.getElementById('partnerInputRate').value) || 15,
         commissionPercent: Number(document.getElementById('partnerInputRate').value) || 15,
-        discountPercent: Number(document.getElementById('partnerInputDiscount').value) || 5
+        discountPercent: Number(document.getElementById('partnerInputDiscount').value ?? 5),
+        status: document.getElementById('partnerInputStatus')?.value || 'active'
       };
+
+      const existingConflict = AdminStore.getPartners().find(p =>
+        (p.code || '').toUpperCase() === payload.code && p.id !== editId
+      );
+      if (existingConflict) {
+        alert(`Le code promo "${payload.code}" est déjà attribué à ${existingConflict.name}. Veuillez choisir un code unique.`);
+        return;
+      }
 
       if (editId) {
         AdminStore.updatePartner(editId, payload);
@@ -2716,13 +3076,22 @@
     function renderAdminOrders() {
       const orders = AdminStore.getOrders();
       const body = document.getElementById('ordersFullTableBody');
+      if (!body) return;
       body.innerHTML = orders.map(o => {
         const waNotifUrl = (typeof OrderInvoiceEngine !== 'undefined')
           ? OrderInvoiceEngine.buildStatusUpdateWhatsAppUrl(o, o.orderStatus)
           : ('https://wa.me/' + (o.phone || '').replace(/[^0-9]/g, ''));
 
+        const normStatus = o.orderStatus === 'order_pending' ? 'pending_payment'
+          : (o.orderStatus === 'order_shipped' ? 'out_for_delivery'
+          : (o.orderStatus === 'order_delivered' ? 'delivered' : o.orderStatus));
+
+        const promoBadge = o.promoCode
+          ? `<div style="margin-top:4px;"><span style="font-family:monospace;font-size:10px;font-weight:700;background:rgba(201,168,76,0.18);color:#997316;padding:2px 6px;border-radius:4px;border:1px dashed #C9A84C;">🏷️ ${o.promoCode}${o.partnerName ? ' (' + o.partnerName + ')' : ''}</span>${o.discount ? ` <span style="font-size:10px;color:#27AE60;">-${new Intl.NumberFormat('fr-FR').format(o.discount)} XOF</span>` : ''}</div>`
+          : '';
+
         return `
-        <tr>
+        <tr style="${normStatus === 'cancelled' ? 'opacity:0.65;' : ''}">
           <td><strong>${o.id}</strong></td>
           <td style="font-size:12px;color:var(--color-text-muted);">${o.date}</td>
           <td>
@@ -2730,15 +3099,17 @@
             <div style="font-size:11px;color:var(--color-text-muted);">${o.phone}</div>
           </td>
           <td>${o.commune}</td>
-          <td style="font-size:12px;max-width:240px;">${o.items}</td>
+          <td style="font-size:12px;max-width:240px;">${o.items}${promoBadge}</td>
           <td><strong style="color:var(--color-green);">${new Intl.NumberFormat('fr-FR').format(o.total)} XOF</strong></td>
           <td><span class="status-badge approved">${(o.paymentMethod || 'WAVE').toUpperCase()} (${o.paymentStatus || 'succeeded'})</span></td>
           <td>
             <select class="form-select" style="font-size:12px;padding:4px 8px;" onchange="updateOrderStatus('${o.id}', this.value)">
-              <option value="pending_payment" ${o.orderStatus==='pending_payment'?'selected':''}>En attente</option>
-              <option value="preparing" ${o.orderStatus==='preparing'?'selected':''}>En préparation</option>
-              <option value="out_for_delivery" ${o.orderStatus==='out_for_delivery'?'selected':''}>En livraison</option>
-              <option value="delivered" ${o.orderStatus==='delivered'?'selected':''}>Livré</option>
+              <option value="pending_payment" ${normStatus==='pending_payment'?'selected':''}>⏳ En attente</option>
+              <option value="payment_received" ${normStatus==='payment_received'?'selected':''}>✅ Paiement reçu</option>
+              <option value="preparing" ${normStatus==='preparing'?'selected':''}>📦 En préparation</option>
+              <option value="out_for_delivery" ${normStatus==='out_for_delivery'?'selected':''}>🛵 En livraison</option>
+              <option value="delivered" ${normStatus==='delivered'?'selected':''}>✨ Livré</option>
+              <option value="cancelled" ${normStatus==='cancelled'?'selected':''}>❌ Annulée / Remboursée</option>
             </select>
           </td>
           <td>
@@ -2760,7 +3131,11 @@
     }
 
     function updateOrderStatus(id, status) {
-      AdminStore.updateOrderStatus(id, status);
+      if (typeof OrderInvoiceEngine !== 'undefined' && OrderInvoiceEngine.updateOrderStatus) {
+        OrderInvoiceEngine.updateOrderStatus(id, status);
+      } else {
+        AdminStore.updateOrderStatus(id, status);
+      }
       const orders = AdminStore.getOrders();
       const order = orders.find(o => o.id === id);
       if (order && typeof OrderInvoiceEngine !== 'undefined') {
@@ -2770,6 +3145,9 @@
         showAdminToast('Statut de la commande ' + id + ' mis à jour');
       }
       renderAdminOrders();
+      renderAdminRepresentatives();
+      renderAdminInfluencers();
+      renderOverview();
     }
 
     // ── Universal Drag & Drop Dropzones Initializer ──
@@ -2832,6 +3210,9 @@
     });
 
     window.addEventListener('abp_partners_updated', () => { renderAdminRepresentatives(); renderAdminInfluencers(); });
+    window.addEventListener('abp_sales_updated', () => { renderPartnerSalesLedger(); renderAdminRepresentatives(); renderAdminInfluencers(); });
+    window.addEventListener('abp_payouts_updated', () => { renderPartnerPayoutsLedger(); renderAdminRepresentatives(); });
+    window.addEventListener('abp_orders_updated', () => { renderAdminOrders(); renderOverview(); });
     window.addEventListener('abp_promotions_updated', () => renderAdminPromotions());
     window.addEventListener('abp_products_updated', () => renderAdminProducts());
     window.addEventListener('abp_merchants_updated', () => renderAdminMerchants());

@@ -356,6 +356,23 @@ const DEFAULT_PARTNERS = [
 const DEFAULT_REPRESENTATIVES = DEFAULT_PARTNERS;
 const DEFAULT_INFLUENCERS = DEFAULT_PARTNERS;
 
+/** House-wide promotional codes without partner commission payout */
+const HOUSE_PROMOS = {
+  BEAUTE10:   { code: 'BEAUTE10',   discountPercent: 10, discountFixed: 0,    label: '10% de réduction' },
+  AMABELLE20: { code: 'AMABELLE20', discountPercent: 20, discountFixed: 0,    label: '20% de réduction' },
+  WELCOME:    { code: 'WELCOME',    discountPercent: 0,  discountFixed: 1000, label: '1 000 XOF offerts' }
+};
+
+/** Seeded recent tracked sales linked to DEFAULT_PARTNERS for visibility */
+const DEFAULT_PARTNER_SALES = [];
+
+/** Seeded recent payout history */
+const DEFAULT_PARTNER_PAYOUTS = [
+  { id: 'pay-seed-1', date: '2026-10-25', partnerId: 'rep-1', partnerName: 'Jean-Marc Kouamé', code: 'KOUAME15', amount: 350000, provider: 'wave', reference: 'TXN-WV-JM1025', notes: 'Règlement commissions Octobre', status: 'paid' },
+  { id: 'pay-seed-2', date: '2026-10-25', partnerId: 'inf-1', partnerName: 'Aminata Koné', code: 'AMABELLE10', amount: 300000, provider: 'wave', reference: 'TXN-WV-AK1025', notes: 'Règlement commissions Octobre', status: 'paid' },
+  { id: 'pay-seed-3', date: '2026-10-24', partnerId: 'rep-2', partnerName: 'Estelle Bamba', code: 'ESTELLE15', amount: 300000, provider: 'orange_money', reference: 'TXN-OM-EB1024', notes: 'Règlement commissions Octobre', status: 'paid' }
+];
+
 const DEFAULT_ORDERS = [
   {
     id: 'AB-1048',
@@ -568,6 +585,120 @@ const AdminStore = {
 
   // ── Unified Partners Network (Representatives, Influencers, Resellers, Affiliates) ──
   PARTNERS_KEY: 'abp_admin_partners_v2',
+  PARTNER_SALES_KEY: 'abp_partner_sales_v2',
+  PARTNER_PAYOUTS_KEY: 'abp_partner_payouts_v2',
+  MIN_PAYOUT_THRESHOLD_XOF: 2000,
+
+  formatXOF: function(amount) {
+    return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(Number(amount) || 0)) + ' XOF';
+  },
+
+  /** Returns active house promo codes registry */
+  getHousePromos: function() {
+    return HOUSE_PROMOS;
+  },
+
+  /**
+   * Validates any promo code against active Partners first, then House Promos.
+   * Returns { valid, isPartner, code, partnerId, partnerName, discountPercent, discountFixed, commissionPercent, label, message }.
+   */
+  validatePromoCode: function(rawCode) {
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (!code) {
+      return { valid: false, message: 'Veuillez saisir un code promotionnel.' };
+    }
+
+    const partners = this.getPartners();
+    const match = partners.find(p => p.code && String(p.code).trim().toUpperCase() === code);
+    if (match) {
+      const status = String(match.status || 'active').toLowerCase();
+      if (status !== 'active') {
+        return { valid: false, message: `Le code "${code}" est actuellement ${status === 'suspended' ? 'suspendu' : 'inactif'}.` };
+      }
+      const disc = Number(match.discountPercent != null ? match.discountPercent : 5);
+      const comm = Number(match.rate != null ? match.rate : (match.commissionPercent != null ? match.commissionPercent : 15));
+      return {
+        valid: true,
+        isPartner: true,
+        code: code,
+        partnerId: match.id,
+        partnerName: match.name,
+        partnerRole: match.roleLabel || 'Partenaire',
+        discountPercent: disc,
+        discountFixed: 0,
+        commissionPercent: comm,
+        label: disc > 0 ? `-${disc}% (Partenaire : ${match.name})` : `Code suivi (${match.name})`
+      };
+    }
+
+    if (HOUSE_PROMOS[code]) {
+      return {
+        valid: true,
+        isPartner: false,
+        commissionPercent: 0,
+        partnerId: null,
+        partnerName: null,
+        ...HOUSE_PROMOS[code]
+      };
+    }
+
+    return { valid: false, message: `Le code "${code}" n'est pas valide ou est expiré.` };
+  },
+
+  /**
+   * Computes discount, net commissionable subtotal, and partner commission per Contract Art. 3:
+   * Commission is calculated on net merchandise amount after promo discount (excluding delivery fee).
+   */
+  calculatePromoMetrics: function(subtotalXof, promoObj, fallbackDiscountXof = 0) {
+    const subtotal = Math.max(0, Math.round(Number(subtotalXof) || 0));
+    let discount = Math.max(0, Math.round(Number(fallbackDiscountXof) || 0));
+    let discountPercent = 0;
+    let commissionRate = 0;
+
+    if (promoObj) {
+      discountPercent = Number(promoObj.discountPercent) || 0;
+      if (discountPercent > 0) {
+        discount = Math.round((subtotal * discountPercent) / 100);
+      } else if (Number(promoObj.discountFixed) > 0) {
+        discount = Math.min(Math.round(Number(promoObj.discountFixed)), subtotal);
+      }
+      if (promoObj.isPartner !== false && (promoObj.partnerId || Number(promoObj.commissionPercent) > 0 || Number(promoObj.rate) > 0)) {
+        commissionRate = Number(
+          promoObj.commissionPercent != null
+            ? promoObj.commissionPercent
+            : (promoObj.rate != null ? promoObj.rate : 15)
+        );
+      }
+    }
+
+    const netCommissionable = Math.max(0, subtotal - discount);
+    const commissionAmount = commissionRate > 0 ? Math.round((netCommissionable * commissionRate) / 100) : 0;
+
+    return {
+      subtotal,
+      discount,
+      discountPercent,
+      netCommissionable,
+      commissionRate,
+      commissionAmount
+    };
+  },
+
+  /** Captures ?promo=CODE or ?code=CODE from current page URL and persists it if valid */
+  capturePromoFromUrl: function() {
+    if (typeof window === 'undefined' || !window.location) return null;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlCode = params.get('promo') || params.get('code') || params.get('ref');
+      if (!urlCode) return null;
+      const result = this.validatePromoCode(urlCode);
+      if (result.valid) {
+        localStorage.setItem('amabellepeau_promo', JSON.stringify(result));
+        return result;
+      }
+    } catch (e) {}
+    return null;
+  },
 
   getPartners: function() {
     let list = null;
@@ -577,7 +708,7 @@ const AdminStore = {
     } catch(e){}
 
     if (!Array.isArray(list) || list.length === 0) {
-      list = DEFAULT_PARTNERS;
+      list = DEFAULT_PARTNERS.map(p => ({ ...p }));
       this.savePartners(list);
     }
     return list;
@@ -610,15 +741,20 @@ const AdminStore = {
       p.code = p.code.trim().toUpperCase();
     }
 
-    const rate = Number(p.rate || p.commissionPercent || 15);
+    // Ensure promo code uniqueness
+    if (list.some(existing => (existing.code || '').toUpperCase() === p.code)) {
+      p.code = p.code + Math.floor(10 + Math.random() * 89);
+    }
+
+    const rate = Number(p.rate != null ? p.rate : (p.commissionPercent != null ? p.commissionPercent : 15));
     p.rate = rate;
     p.commissionPercent = rate;
-    p.discountPercent = Number(p.discountPercent || 5);
+    p.discountPercent = Number(p.discountPercent != null ? p.discountPercent : 5);
     p.salesCount = Number(p.salesCount || 0);
     p.usesCount = p.salesCount;
     p.salesVolume = Number(p.salesVolume || 0);
     p.salesGenerated = p.salesVolume;
-    p.commissionDue = Math.round(p.salesVolume * (rate / 100));
+    p.commissionDue = p.commissionDue != null ? Number(p.commissionDue) : Math.round(p.salesVolume * (rate / 100));
     p.commissionEarned = p.commissionDue;
     p.paidAmount = Number(p.paidAmount || 0);
     p.paidCommission = p.paidAmount;
@@ -643,18 +779,26 @@ const AdminStore = {
     const list = this.getPartners();
     const idx = list.findIndex(p => p.id === id);
     if (idx !== -1) {
-      list[idx] = Object.assign({}, list[idx], data);
+      const prev = list[idx];
+      list[idx] = Object.assign({}, prev, data);
       const p = list[idx];
-      const rate = Number(p.rate || p.commissionPercent || 15);
+      if (p.code) p.code = String(p.code).trim().toUpperCase();
+      const rate = Number(p.rate != null ? p.rate : (p.commissionPercent != null ? p.commissionPercent : 15));
+      const rateChanged = rate !== Number(prev.rate != null ? prev.rate : prev.commissionPercent);
+      const volChanged = data.salesVolume !== undefined || data.salesGenerated !== undefined;
+
       p.rate = rate;
       p.commissionPercent = rate;
-      p.salesVolume = Number(p.salesVolume || p.salesGenerated || 0);
+      p.discountPercent = Number(p.discountPercent != null ? p.discountPercent : 5);
+      p.salesVolume = Number(p.salesVolume != null ? p.salesVolume : (p.salesGenerated || 0));
       p.salesGenerated = p.salesVolume;
-      p.salesCount = Number(p.salesCount || p.usesCount || 0);
+      p.salesCount = Number(p.salesCount != null ? p.salesCount : (p.usesCount || 0));
       p.usesCount = p.salesCount;
-      p.commissionDue = Math.round(p.salesVolume * (rate / 100));
+      if (rateChanged || volChanged || p.commissionDue == null) {
+        p.commissionDue = Math.round(p.salesVolume * (rate / 100));
+      }
       p.commissionEarned = p.commissionDue;
-      p.paidAmount = Number(p.paidAmount || p.paidCommission || 0);
+      p.paidAmount = Number(p.paidAmount != null ? p.paidAmount : (p.paidCommission || 0));
       p.paidCommission = p.paidAmount;
       p.pendingBalance = Math.max(0, p.commissionDue - p.paidAmount);
       this.savePartners(list);
@@ -669,20 +813,288 @@ const AdminStore = {
     return list;
   },
 
-  recordPayout: function(partnerId, amount, provider = 'wave', reference = '') {
+  // ── Partner Sales Ledger (Order-level tracking for promo codes) ──
+  getPartnerSales: function() {
+    try {
+      const s = localStorage.getItem(this.PARTNER_SALES_KEY);
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch(e) {}
+    return [...DEFAULT_PARTNER_SALES];
+  },
+
+  savePartnerSales: function(sales) {
+    try {
+      localStorage.setItem(this.PARTNER_SALES_KEY, JSON.stringify(sales));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('abp_sales_updated', { detail: sales }));
+      }
+    } catch(e) {
+      console.warn('savePartnerSales error:', e);
+    }
+  },
+
+  /**
+   * Records a promo code sale from a customer order (idempotent by orderId).
+   * Calculates net base and commission per Contract Art. 3 and credits the partner.
+   */
+  recordPartnerSale: function(order) {
+    if (!order || !order.promoCode) return null;
+    const code = String(order.promoCode).trim().toUpperCase();
+    const orderId = String(order.id || order.orderNumber || ('ABP-' + Date.now()));
+
+    const sales = this.getPartnerSales();
+    const existing = sales.find(s => String(s.orderId).toUpperCase() === orderId.toUpperCase());
+    if (existing) {
+      return existing;
+    }
+
+    const partners = this.getPartners();
+    const partner = partners.find(p =>
+      (order.partnerId && p.id === order.partnerId) ||
+      (p.code && String(p.code).trim().toUpperCase() === code)
+    ) || null;
+
+    const subtotal = Number(order.subtotal) || 0;
+    const discount = Number(order.discount) || 0;
+    const netAmount = Math.max(0, subtotal - discount);
+    const rate = partner
+      ? Number(order.commissionPercent != null ? order.commissionPercent : (partner.rate != null ? partner.rate : 15))
+      : 0;
+    const commissionAmount = partner ? Math.round((netAmount * rate) / 100) : 0;
+
+    const status = String(order.orderStatus || 'payment_received');
+    const isCancelled = (status === 'cancelled' || status === 'refunded');
+    const isDelivered = (status === 'delivered' || status === 'order_delivered');
+
+    const saleEntry = {
+      id: 'sale-' + orderId,
+      orderId: orderId,
+      date: order.createdAt || new Date().toISOString(),
+      code: code,
+      partnerId: partner ? partner.id : null,
+      partnerName: partner ? partner.name : 'Code Boutique',
+      partnerRole: partner ? (partner.roleLabel || 'Partenaire') : 'Offre Plateforme',
+      buyerName: order.customerName || 'Client',
+      buyerPhone: order.phone || '',
+      commune: order.commune || 'Abidjan',
+      subtotalXof: subtotal,
+      discountPercent: Number(order.discountPercent) || 0,
+      discountXof: discount,
+      netAmountXof: netAmount,
+      deliveryFeeXof: Number(order.deliveryFee) || 0,
+      orderTotalXof: Number(order.total) || (netAmount + (Number(order.deliveryFee) || 0)),
+      commissionRate: rate,
+      commissionXof: commissionAmount,
+      orderStatus: status,
+      paymentMethod: order.paymentMethod || 'wave',
+      status: isCancelled ? 'cancelled' : (isDelivered ? 'validated' : 'pending_delivery'),
+      credited: Boolean(partner && !isCancelled)
+    };
+
+    sales.unshift(saleEntry);
+    this.savePartnerSales(sales);
+
+    if (partner && !isCancelled) {
+      partner.salesCount = (Number(partner.salesCount) || 0) + 1;
+      partner.usesCount = partner.salesCount;
+      partner.salesVolume = (Number(partner.salesVolume) || 0) + netAmount;
+      partner.salesGenerated = partner.salesVolume;
+      partner.commissionDue = (Number(partner.commissionDue) || 0) + commissionAmount;
+      partner.commissionEarned = partner.commissionDue;
+      partner.pendingBalance = Math.max(0, partner.commissionDue - (Number(partner.paidAmount) || 0));
+      this.savePartners(partners);
+    }
+
+    return saleEntry;
+  },
+
+  /**
+   * Synchronizes commission status when an admin changes an order's lifecycle status.
+   * Reverses commissions if cancelled/refunded and re-credits if restored (Art. 3 compliance).
+   */
+  syncSaleStatusForOrder: function(orderId, newStatus) {
+    if (!orderId) return null;
+    const cleanId = String(orderId).trim().toUpperCase();
+    const sales = this.getPartnerSales();
+    const sale = sales.find(s => String(s.orderId).toUpperCase() === cleanId);
+    if (!sale) return null;
+
+    const isCancelled = (newStatus === 'cancelled' || newStatus === 'refunded');
+    const isDelivered = (newStatus === 'delivered' || newStatus === 'order_delivered');
+
+    sale.orderStatus = newStatus;
+    sale.status = isCancelled ? 'cancelled' : (isDelivered ? 'validated' : 'pending_delivery');
+
+    if (sale.partnerId) {
+      const partners = this.getPartners();
+      const partner = partners.find(p => p.id === sale.partnerId);
+      if (partner) {
+        if (isCancelled && sale.credited) {
+          partner.salesCount = Math.max(0, (Number(partner.salesCount) || 0) - 1);
+          partner.usesCount = partner.salesCount;
+          partner.salesVolume = Math.max(0, (Number(partner.salesVolume) || 0) - (Number(sale.netAmountXof) || 0));
+          partner.salesGenerated = partner.salesVolume;
+          partner.commissionDue = Math.max(0, (Number(partner.commissionDue) || 0) - (Number(sale.commissionXof) || 0));
+          partner.commissionEarned = partner.commissionDue;
+          partner.pendingBalance = Math.max(0, partner.commissionDue - (Number(partner.paidAmount) || 0));
+          sale.credited = false;
+          this.savePartners(partners);
+        } else if (!isCancelled && !sale.credited) {
+          partner.salesCount = (Number(partner.salesCount) || 0) + 1;
+          partner.usesCount = partner.salesCount;
+          partner.salesVolume = (Number(partner.salesVolume) || 0) + (Number(sale.netAmountXof) || 0);
+          partner.salesGenerated = partner.salesVolume;
+          partner.commissionDue = (Number(partner.commissionDue) || 0) + (Number(sale.commissionXof) || 0);
+          partner.commissionEarned = partner.commissionDue;
+          partner.pendingBalance = Math.max(0, partner.commissionDue - (Number(partner.paidAmount) || 0));
+          sale.credited = true;
+          this.savePartners(partners);
+        }
+      }
+    }
+
+    this.savePartnerSales(sales);
+    return sale;
+  },
+
+  // ── Partner Payouts History ──
+  getPartnerPayouts: function() {
+    try {
+      const s = localStorage.getItem(this.PARTNER_PAYOUTS_KEY);
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch(e) {}
+    localStorage.setItem(this.PARTNER_PAYOUTS_KEY, JSON.stringify(DEFAULT_PARTNER_PAYOUTS));
+    return [...DEFAULT_PARTNER_PAYOUTS];
+  },
+
+  savePartnerPayouts: function(payouts) {
+    try {
+      localStorage.setItem(this.PARTNER_PAYOUTS_KEY, JSON.stringify(payouts));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('abp_payouts_updated', { detail: payouts }));
+      }
+    } catch(e) {}
+  },
+
+  recordPayout: function(partnerId, amount, provider = 'wave', reference = '', notes = '') {
+    const numAmount = Math.round(Number(amount) || 0);
+    if (numAmount <= 0) return null;
+
     const list = this.getPartners();
     const p = list.find(r => r.id === partnerId);
     if (p) {
-      p.paidAmount = (p.paidAmount || 0) + Number(amount);
+      const dateStr = new Date().toISOString().split('T')[0];
+      const refStr = (reference || ('PAY-' + Date.now().toString(36).toUpperCase())).trim();
+
+      p.paidAmount = (Number(p.paidAmount) || 0) + numAmount;
       p.paidCommission = p.paidAmount;
-      p.pendingBalance = Math.max(0, (p.commissionDue || 0) - p.paidAmount);
-      p.lastPayoutDate = new Date().toISOString().split('T')[0];
+      p.pendingBalance = Math.max(0, (Number(p.commissionDue) || 0) - p.paidAmount);
+      p.lastPayoutDate = dateStr;
       p.lastPayoutProvider = provider;
-      p.lastPayoutRef = reference;
+      p.lastPayoutRef = refStr;
       this.savePartners(list);
+
+      // Append to payout ledger
+      const payouts = this.getPartnerPayouts();
+      payouts.unshift({
+        id: 'pay-' + Date.now(),
+        date: dateStr,
+        partnerId: p.id,
+        partnerName: p.name,
+        code: p.code,
+        amount: numAmount,
+        provider: provider,
+        reference: refStr,
+        notes: notes || 'Reversement commission',
+        status: 'paid'
+      });
+      this.savePartnerPayouts(payouts);
+
       return p;
     }
     return null;
+  },
+
+  /**
+   * Builds a complete Vendeur / Ambassadeur summary report and formatted WhatsApp statement.
+   */
+  getPartnerReportSummary: function(partnerId) {
+    const partners = this.getPartners();
+    const partner = partners.find(p => p.id === partnerId);
+    if (!partner) return null;
+
+    const codeUpper = String(partner.code || '').toUpperCase();
+    const allSales = this.getPartnerSales();
+    const sales = allSales.filter(s => s.partnerId === partner.id || (codeUpper && String(s.code || '').toUpperCase() === codeUpper));
+    const payouts = this.getPartnerPayouts().filter(py => py.partnerId === partner.id || (codeUpper && String(py.code || '').toUpperCase() === codeUpper));
+
+    const activeSales = sales.filter(s => s.status !== 'cancelled');
+    const deliveredSales = sales.filter(s => s.status === 'validated');
+    const pendingSales = sales.filter(s => s.status === 'pending_delivery');
+    const cancelledSales = sales.filter(s => s.status === 'cancelled');
+
+    const trackedGrossXof = activeSales.reduce((acc, s) => acc + (Number(s.subtotalXof) || 0), 0);
+    const trackedDiscountXof = activeSales.reduce((acc, s) => acc + (Number(s.discountXof) || 0), 0);
+    const trackedNetXof = activeSales.reduce((acc, s) => acc + (Number(s.netAmountXof) || 0), 0);
+    const trackedCommissionXof = activeSales.reduce((acc, s) => acc + (Number(s.commissionXof) || 0), 0);
+    const validatedCommissionXof = deliveredSales.reduce((acc, s) => acc + (Number(s.commissionXof) || 0), 0);
+    const pendingCommissionXof = pendingSales.reduce((acc, s) => acc + (Number(s.commissionXof) || 0), 0);
+    const cancelledCommissionXof = cancelledSales.reduce((acc, s) => acc + (Number(s.commissionXof) || 0), 0);
+
+    const cumulativeSalesCount = Number(partner.salesCount) || 0;
+    const cumulativeNetVolumeXof = Number(partner.salesVolume) || 0;
+    const cumulativeCommissionDueXof = Number(partner.commissionDue) || 0;
+    const totalPaidXof = Number(partner.paidAmount) || 0;
+    const pendingBalanceXof = Math.max(0, cumulativeCommissionDueXof - totalPaidXof);
+    const minThresholdXof = this.MIN_PAYOUT_THRESHOLD_XOF;
+    const payoutEligible = pendingBalanceXof >= minThresholdXof;
+
+    const metrics = {
+      trackedOrdersCount: activeSales.length,
+      deliveredCount: deliveredSales.length,
+      pendingDeliveryCount: pendingSales.length,
+      cancelledCount: cancelledSales.length,
+      trackedGrossXof,
+      trackedDiscountXof,
+      trackedNetXof,
+      trackedCommissionXof,
+      validatedCommissionXof,
+      pendingCommissionXof,
+      cancelledCommissionXof,
+      cumulativeSalesCount,
+      cumulativeNetVolumeXof,
+      cumulativeCommissionDueXof,
+      totalPaidXof,
+      pendingBalanceXof,
+      minThresholdXof,
+      payoutEligible
+    };
+
+    const whatsappMessage = `🌿 *AMABELLEPEAU — RELEVÉ DE COMMISSIONS VENDEUR*
+----------------------------------------
+👤 *Partenaire :* ${partner.name} (${partner.roleLabel || 'Vendeur Mandaté'})
+🏷️ *Code Promo Personnel :* *${partner.code}*
+📍 *Zone :* ${partner.zone || 'Abidjan'}
+📅 *Date du relevé :* ${new Date().toLocaleDateString('fr-FR')}
+
+📊 *RÉCAPITULATIF CUMULÉ (Art. 3 Contrat) :*
+• Nombre de ventes attribuées : *${cumulativeSalesCount}*
+• Chiffre d'affaires Net (hors remise) : *${this.formatXOF(cumulativeNetVolumeXof)}*
+• Taux de commission : *${partner.rate || 15}%* (Remise client : -${partner.discountPercent || 5}%)
+• Total Commissions générées : *${this.formatXOF(cumulativeCommissionDueXof)}*
+• Déjà reversé (Wave / OM) : *${this.formatXOF(totalPaidXof)}*
+• *SOLDE NET À PAYER :* *${this.formatXOF(pendingBalanceXof)}*
+
+${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSales.length} actives, ${cancelledSales.length} annulées) :*\n` + sales.slice(0, 5).map(s => `• ${s.orderId} : Net ${this.formatXOF(s.netAmountXof)} → Comm. ${this.formatXOF(s.commissionXof)} (${s.status === 'cancelled' ? 'Annulée' : s.status === 'validated' ? 'Livrée ✓' : 'En cours'})`).join('\n') + '\n\n' : ''}ℹ️ _Rappel Art. 4 : Paiement mensuel au plus tard le 5 du mois suivant dès 2 000 XOF cumulés._
+*L'équipe AMABELLEPEAU* ✨`;
+
+    return { partner, sales, payouts, metrics, whatsappMessage };
   },
 
   // Proxies for 100% unified backward compatibility
@@ -705,13 +1117,23 @@ const AdminStore = {
   },
   saveOrders: function(data) {
     localStorage.setItem('abp_admin_orders', JSON.stringify(data));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('abp_orders_updated', { detail: data }));
+    }
   },
   updateOrderStatus: function(id, status) {
     const list = this.getOrders();
-    const ord = list.find(o => o.id === id);
+    const ord = list.find(o => o.id === id || o.orderNumber === id);
     if (ord) {
       ord.orderStatus = status;
+      if (status === 'payment_received' || status === 'delivered' || status === 'order_delivered') {
+        ord.paymentStatus = 'succeeded';
+      } else if (status === 'cancelled' || status === 'refunded') {
+        ord.paymentStatus = 'cancelled';
+      }
+      ord.updatedAt = new Date().toISOString();
       this.saveOrders(list);
+      this.syncSaleStatusForOrder(ord.id || id, status);
     }
   },
 
@@ -922,4 +1344,10 @@ const AdminStore = {
 
 if (typeof window !== 'undefined') {
   window.AdminStore = AdminStore;
+  try {
+    AdminStore.capturePromoFromUrl();
+  } catch (e) {}
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = AdminStore;
 }

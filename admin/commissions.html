@@ -88,186 +88,210 @@
 
   <!-- MAIN -->
   <main class="main-content">
-    <div style="margin-bottom:var(--space-6);">
-      <h1 style="font-family:var(--font-display);font-size:var(--text-3xl);">💰 Commissions & Paiements</h1>
-      <p style="color:var(--color-text-muted);margin-top:var(--space-1);">Vue d'ensemble des commissions influenceurs, balances et paiements.</p>
+    <div style="margin-bottom:var(--space-6);display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;">
+      <div>
+        <h1 style="font-family:var(--font-display);font-size:var(--text-3xl);">💰 Commissions & Paiements</h1>
+        <p style="color:var(--color-text-muted);margin-top:var(--space-1);">Vue synchronisée des commissions partenaires, balances et paiements (Art. 3 & 4).</p>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <a href="index.html#commissions" class="btn btn-primary btn-sm" style="text-decoration:none;">⚙️ Centre Complet Admin</a>
+      </div>
     </div>
 
     <!-- Stats -->
-    <div class="commission-stats">
-      <div class="c-stat">
-        <div class="c-stat-label">Commissions du mois</div>
-        <div class="c-stat-value" style="color:var(--color-gold);">132 750 XOF</div>
-        <div class="c-stat-sub">↗ +18% vs mois dernier</div>
-      </div>
-      <div class="c-stat">
-        <div class="c-stat-label">Total dû (non payé)</div>
-        <div class="c-stat-value" style="color:var(--color-error);">33 950 XOF</div>
-        <div class="c-stat-sub">3 influenceurs en attente</div>
-      </div>
-      <div class="c-stat">
-        <div class="c-stat-label">Payé ce mois</div>
-        <div class="c-stat-value" style="color:var(--color-success);">89 800 XOF</div>
-        <div class="c-stat-sub">5 paiements effectués</div>
-      </div>
-      <div class="c-stat">
-        <div class="c-stat-label">Ventes via codes promo</div>
-        <div class="c-stat-value">1 040 000 XOF</div>
-        <div class="c-stat-sub">87 commandes ce mois</div>
-      </div>
-    </div>
+    <div class="commission-stats" id="commissionStatsRow"></div>
 
     <!-- Charts -->
     <div class="chart-section">
       <div class="chart-card">
-        <div class="chart-title">📊 Commissions par mois</div>
+        <div class="chart-title">📊 Commissions dues vs payées (Top Partenaires)</div>
         <div class="bar-chart" id="monthlyChart"></div>
       </div>
       <div class="chart-card">
-        <div class="chart-title">🏆 Top influenceurs (CA généré)</div>
+        <div class="chart-title">🏆 Top Partenaires (CA Net généré)</div>
         <div class="bar-chart" id="topChart"></div>
       </div>
     </div>
 
     <!-- Leaderboard -->
-    <div class="leaderboard">
-      <div class="lb-header">
-        <h2 style="font-family:var(--font-display);font-size:var(--text-xl);">🏆 Classement Influenceurs</h2>
-        <select style="border:1px solid var(--color-border);border-radius:var(--radius-md);padding:6px 12px;font-size:var(--text-sm);">
-          <option>Ce mois</option>
-          <option>Cette semaine</option>
-          <option>Tout</option>
-        </select>
-      </div>
-      <div class="lb-row" style="font-weight:700;color:var(--color-text-muted);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:0.06em;">
-        <div>#</div><div>Influenceur</div><div>Code</div><div>Ventes</div><div>CA Généré</div><div>Commission</div><div>Solde dû</div><div>Action</div>
-      </div>
-      <div class="lb-row">
-        <div class="lb-rank top">🥇</div>
-        <div><div class="lb-name">Aminata Koné</div><div style="font-size:var(--text-xs);color:var(--color-text-muted);">📸 @aminata_beauty</div></div>
-        <div><span class="lb-code">AMINA15</span></div>
-        <div><strong>34</strong></div>
-        <div><strong>485 000 XOF</strong></div>
-        <div style="color:var(--color-gold);font-weight:700;">72 750 XOF</div>
-        <div style="color:var(--color-error);font-weight:700;">22 750 XOF</div>
-        <div><button class="btn btn-primary btn-sm" onclick="alert('Paiement — aller sur la page Influenceurs')">💸 Payer</button></div>
-      </div>
-      <div class="lb-row">
-        <div class="lb-rank top">🥈</div>
-        <div><div class="lb-name">Fatoumata Bah</div><div style="font-size:var(--text-xs);color:var(--color-text-muted);">🎵 @fati_glow</div></div>
-        <div><span class="lb-code">FATIGLOW</span></div>
-        <div><strong>28</strong></div>
-        <div><strong>312 000 XOF</strong></div>
-        <div style="color:var(--color-gold);font-weight:700;">31 200 XOF</div>
-        <div style="color:var(--color-error);font-weight:700;">11 200 XOF</div>
-        <div><button class="btn btn-primary btn-sm" onclick="alert('Paiement')">💸 Payer</button></div>
-      </div>
-      <div class="lb-row">
-        <div class="lb-rank">🥉</div>
-        <div><div class="lb-name">Mariame Coulibaly</div><div style="font-size:var(--text-xs);color:var(--color-text-muted);">👥 @mariame_ci</div></div>
-        <div><span class="lb-code">MARIAME10</span></div>
-        <div><strong>19</strong></div>
-        <div><strong>198 000 XOF</strong></div>
-        <div style="color:var(--color-gold);font-weight:700;">19 800 XOF</div>
-        <div style="color:var(--color-success);font-weight:700;">0 XOF ✅</div>
-        <div><span style="font-size:var(--text-xs);color:var(--color-success);">Soldé</span></div>
-      </div>
-      <div class="lb-row">
-        <div class="lb-rank">4</div>
-        <div><div class="lb-name">Adja Traoré</div><div style="font-size:var(--text-xs);color:var(--color-text-muted);">💬 @adja_natura</div></div>
-        <div><span class="lb-code">ADJA20</span></div>
-        <div><strong>6</strong></div>
-        <div><strong>45 000 XOF</strong></div>
-        <div style="color:var(--color-gold);font-weight:700;">9 000 XOF</div>
-        <div style="color:var(--color-success);font-weight:700;">0 XOF ✅</div>
-        <div><span style="font-size:var(--text-xs);color:var(--color-text-muted);">Inactif</span></div>
-      </div>
-    </div>
+    <div class="leaderboard" id="leaderboardContainer"></div>
 
     <!-- Recent Payouts -->
     <h2 style="font-family:var(--font-display);font-size:var(--text-xl);margin-bottom:var(--space-4);">💳 Derniers Paiements</h2>
     <div class="payouts-table-wrap">
       <table class="table">
         <thead>
-          <tr><th>Date</th><th>Influenceur</th><th>Montant</th><th>Méthode</th><th>Référence</th><th>Statut</th></tr>
+          <tr><th>Date</th><th>Partenaire</th><th>Code</th><th>Montant</th><th>Méthode</th><th>Référence</th><th>Statut</th></tr>
         </thead>
-        <tbody>
-          <tr>
-            <td>25 Oct 2026</td>
-            <td><strong>Aminata Koné</strong></td>
-            <td><strong>50 000 XOF</strong></td>
-            <td>🌊 Wave</td>
-            <td style="font-family:monospace;font-size:var(--text-xs);">TXN-WV-8A2F3K</td>
-            <td><span class="payout-status ps-paid">✅ Payé</span></td>
-          </tr>
-          <tr>
-            <td>24 Oct 2026</td>
-            <td><strong>Fatoumata Bah</strong></td>
-            <td><strong>20 000 XOF</strong></td>
-            <td>🟠 Orange Money</td>
-            <td style="font-family:monospace;font-size:var(--text-xs);">TXN-OM-7C4D2E</td>
-            <td><span class="payout-status ps-paid">✅ Payé</span></td>
-          </tr>
-          <tr>
-            <td>22 Oct 2026</td>
-            <td><strong>Mariame Coulibaly</strong></td>
-            <td><strong>19 800 XOF</strong></td>
-            <td>💵 Espèces</td>
-            <td style="font-family:monospace;font-size:var(--text-xs);">CASH-MC-1022</td>
-            <td><span class="payout-status ps-paid">✅ Payé</span></td>
-          </tr>
-          <tr>
-            <td>20 Oct 2026</td>
-            <td><strong>Adja Traoré</strong></td>
-            <td><strong>9 000 XOF</strong></td>
-            <td>🌊 Wave</td>
-            <td style="font-family:monospace;font-size:var(--text-xs);">TXN-WV-5F1G8H</td>
-            <td><span class="payout-status ps-paid">✅ Payé</span></td>
-          </tr>
-        </tbody>
+        <tbody id="payoutsTableBody"></tbody>
       </table>
     </div>
 
     <!-- Export -->
     <div style="margin-top:var(--space-6);display:flex;gap:var(--space-3);">
-      <button class="btn btn-ghost" onclick="alert('Export CSV en cours...')">📥 Exporter CSV</button>
-      <button class="btn btn-ghost" onclick="alert('Rapport PDF en cours...')">📄 Rapport PDF</button>
+      <button class="btn btn-ghost" onclick="exportCommissionsCSV()">📥 Exporter CSV</button>
+      <button class="btn btn-ghost" onclick="window.print()">📄 Rapport PDF</button>
     </div>
   </main>
 </div>
 
+<script src="../js/admin-store.js"></script>
 <script>
-  // ── Monthly Chart ──
-  const months = ['Juin','Juil','Août','Sep','Oct','Nov'];
-  const values = [45000, 62000, 78000, 95000, 132750, 0];
-  const maxVal = Math.max(...values);
-  const chart = document.getElementById('monthlyChart');
-  months.forEach((m, i) => {
-    const h = values[i] ? Math.max(20, (values[i] / maxVal) * 180) : 4;
-    const isLast = i === months.length - 1;
-    chart.innerHTML += `
-      <div class="bar-group">
-        <div class="bar-value">${isLast ? '—' : (values[i]/1000).toFixed(0)+'k'}</div>
-        <div class="bar" style="height:${h}px;background:${i === 4 ? 'var(--gradient-gold)' : 'linear-gradient(to top,#1B4D1E,#4A8C50)'};${isLast ? 'opacity:0.2;' : ''}"></div>
-        <div class="bar-label">${m}</div>
-      </div>
-    `;
-  });
+  function fmtXOF(n) {
+    return new Intl.NumberFormat('fr-FR').format(Math.round(n || 0)) + ' XOF';
+  }
 
-  // ── Top influencers chart ──
-  const tops = [{n:'Aminata',v:485000,c:'#C9A84C'},{n:'Fatoumata',v:312000,c:'#B0B0B0'},{n:'Mariame',v:198000,c:'#CD7F32'},{n:'Adja',v:45000,c:'#1B4D1E'}];
-  const topMax = Math.max(...tops.map(t=>t.v));
-  const topChart = document.getElementById('topChart');
-  tops.forEach(t => {
-    const h = Math.max(20, (t.v / topMax) * 180);
-    topChart.innerHTML += `
-      <div class="bar-group">
-        <div class="bar-value">${(t.v/1000).toFixed(0)}k</div>
-        <div class="bar" style="height:${h}px;background:${t.c};"></div>
-        <div class="bar-label">${t.n}</div>
+  function renderCommissionsPage() {
+    if (typeof AdminStore === 'undefined') return;
+    const partners = AdminStore.getPartners();
+    const payouts = AdminStore.getPartnerPayouts();
+
+    const totalSales = partners.reduce((a, p) => a + (Number(p.salesVolume) || 0), 0);
+    const totalComm = partners.reduce((a, p) => a + (Number(p.commissionDue) || 0), 0);
+    const totalPaid = partners.reduce((a, p) => a + (Number(p.paidAmount) || 0), 0);
+    const totalPending = Math.max(0, totalComm - totalPaid);
+    const totalOrdersCount = partners.reduce((a, p) => a + (Number(p.salesCount) || 0), 0);
+    const dueCount = partners.filter(p => (Number(p.pendingBalance) || 0) > 0).length;
+
+    document.getElementById('commissionStatsRow').innerHTML = `
+      <div class="c-stat">
+        <div class="c-stat-label">Commissions cumulées</div>
+        <div class="c-stat-value" style="color:var(--color-gold);">${fmtXOF(totalComm)}</div>
+        <div class="c-stat-sub">Barème 15% sur CA Net</div>
+      </div>
+      <div class="c-stat">
+        <div class="c-stat-label">Total dû (non payé)</div>
+        <div class="c-stat-value" style="color:var(--color-error);">${fmtXOF(totalPending)}</div>
+        <div class="c-stat-sub">${dueCount} partenaire(s) en attente</div>
+      </div>
+      <div class="c-stat">
+        <div class="c-stat-label">Déjà reversé</div>
+        <div class="c-stat-value" style="color:var(--color-success);">${fmtXOF(totalPaid)}</div>
+        <div class="c-stat-sub">${payouts.length} paiement(s) enregistré(s)</div>
+      </div>
+      <div class="c-stat">
+        <div class="c-stat-label">CA Net via codes promo</div>
+        <div class="c-stat-value">${fmtXOF(totalSales)}</div>
+        <div class="c-stat-sub">${totalOrdersCount} commandes attribuées</div>
       </div>
     `;
-  });
+
+    // Charts
+    const sorted = [...partners].sort((a, b) => (Number(b.salesVolume) || 0) - (Number(a.salesVolume) || 0));
+    const top4 = sorted.slice(0, 5);
+    const maxComm = Math.max(1, ...top4.map(t => Number(t.commissionDue) || 0));
+    const mChart = document.getElementById('monthlyChart');
+    mChart.innerHTML = top4.map((t, idx) => {
+      const val = Number(t.commissionDue) || 0;
+      const h = Math.max(20, (val / maxComm) * 180);
+      return `
+        <div class="bar-group">
+          <div class="bar-value">${(val/1000).toFixed(0)}k</div>
+          <div class="bar" style="height:${h}px;background:${idx === 0 ? 'var(--gradient-gold)' : 'linear-gradient(to top,#1B4D1E,#4A8C50)'};"></div>
+          <div class="bar-label">${(t.name || '').split(' ')[0]}</div>
+        </div>
+      `;
+    }).join('');
+
+    const maxTop = Math.max(1, ...top4.map(t => Number(t.salesVolume) || 0));
+    const tChart = document.getElementById('topChart');
+    const colors = ['#C9A84C', '#B0B0B0', '#CD7F32', '#1B4D1E', '#4A8C50'];
+    tChart.innerHTML = top4.map((t, i) => {
+      const val = Number(t.salesVolume) || 0;
+      const h = Math.max(20, (val / maxTop) * 180);
+      return `
+        <div class="bar-group">
+          <div class="bar-value">${(val/1000).toFixed(0)}k</div>
+          <div class="bar" style="height:${h}px;background:${colors[i] || '#1B4D1E'};"></div>
+          <div class="bar-label">${(t.name || '').split(' ')[0]}</div>
+        </div>
+      `;
+    }).join('');
+
+    // Leaderboard
+    const medals = ['🥇', '🥈', '🥉'];
+    document.getElementById('leaderboardContainer').innerHTML = `
+      <div class="lb-header">
+        <h2 style="font-family:var(--font-display);font-size:var(--text-xl);">🏆 Classement Partenaires & Vendeurs</h2>
+        <span style="font-size:var(--text-xs);color:var(--color-text-muted);">Synchronisé en temps réel</span>
+      </div>
+      <div class="lb-row" style="font-weight:700;color:var(--color-text-muted);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:0.06em;">
+        <div>#</div><div>Partenaire</div><div>Code</div><div>Ventes</div><div>CA Net</div><div>Commission</div><div>Solde dû</div><div>Action</div>
+      </div>
+      ${sorted.map((p, idx) => {
+        const balance = Math.max(0, (Number(p.commissionDue) || 0) - (Number(p.paidAmount) || 0));
+        return `
+          <div class="lb-row">
+            <div class="lb-rank ${idx < 3 ? 'top' : ''}">${medals[idx] || (idx + 1)}</div>
+            <div>
+              <div class="lb-name">${p.name}</div>
+              <div style="font-size:var(--text-xs);color:var(--color-text-muted);">${p.roleLabel || 'Partenaire'} · ${p.zone || ''}</div>
+            </div>
+            <div><span class="lb-code">${p.code}</span></div>
+            <div><strong>${p.salesCount || 0}</strong></div>
+            <div><strong>${fmtXOF(p.salesVolume)}</strong></div>
+            <div style="color:var(--color-gold);font-weight:700;">${fmtXOF(p.commissionDue)}</div>
+            <div style="color:${balance > 0 ? 'var(--color-error)' : 'var(--color-success)'};font-weight:700;">${balance > 0 ? fmtXOF(balance) : '0 XOF ✅'}</div>
+            <div>
+              ${balance > 0
+                ? `<button class="btn btn-primary btn-sm" onclick="quickPayPartner('${p.id}')">💸 Payer</button>`
+                : '<span style="font-size:var(--text-xs);color:var(--color-success);">Soldé</span>'}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    `;
+
+    // Payouts Table
+    const mIcons = { wave: '🌊 Wave', orange_money: '🟠 Orange Money', cash: '💵 Espèces', bank: '🏦 Virement' };
+    document.getElementById('payoutsTableBody').innerHTML = payouts.length === 0
+      ? '<tr><td colspan="7" style="text-align:center;padding:20px;color:var(--color-text-muted);">Aucun paiement enregistré.</td></tr>'
+      : payouts.map(py => `
+        <tr>
+          <td>${py.date}</td>
+          <td><strong>${py.partnerName}</strong></td>
+          <td><span class="lb-code">${py.code || '—'}</span></td>
+          <td><strong>${fmtXOF(py.amount)}</strong></td>
+          <td>${mIcons[py.provider] || py.provider || '🌊 Wave'}</td>
+          <td style="font-family:monospace;font-size:var(--text-xs);">${py.reference || '—'}</td>
+          <td><span class="payout-status ps-paid">✅ Payé</span></td>
+        </tr>
+      `).join('');
+  }
+
+  function quickPayPartner(partnerId) {
+    const p = AdminStore.getPartners().find(x => x.id === partnerId);
+    if (!p) return;
+    const balance = Math.max(0, (Number(p.commissionDue) || 0) - (Number(p.paidAmount) || 0));
+    if (balance <= 0) return;
+    const valStr = prompt(`Enregistrer un versement pour ${p.name} (${p.code})\nSolde dû : ${fmtXOF(balance)}\nMontant à verser (XOF) :`, String(balance));
+    if (!valStr) return;
+    const amt = parseInt(valStr, 10);
+    if (!amt || amt <= 0) return alert('Montant invalide.');
+    AdminStore.recordPayout(partnerId, amt, 'wave', 'PAY-' + Date.now().toString(36).toUpperCase(), 'Versement depuis page Commissions');
+    renderCommissionsPage();
+  }
+
+  function exportCommissionsCSV() {
+    const partners = AdminStore.getPartners();
+    const lines = [['Nom', 'Role', 'Code', 'Ventes', 'CA Net (XOF)', 'Commission (XOF)', 'Paye (XOF)', 'Solde Du (XOF)']];
+    partners.forEach(p => {
+      lines.push([p.name, p.roleLabel, p.code, p.salesCount || 0, p.salesVolume || 0, p.commissionDue || 0, p.paidAmount || 0, p.pendingBalance || 0]);
+    });
+    const csv = lines.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `commissions-amabellepeau-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  window.addEventListener('abp_partners_updated', renderCommissionsPage);
+  window.addEventListener('abp_payouts_updated', renderCommissionsPage);
+  window.addEventListener('abp_sales_updated', renderCommissionsPage);
+  window.addEventListener('DOMContentLoaded', renderCommissionsPage);
 </script>
 </body>
 </html>

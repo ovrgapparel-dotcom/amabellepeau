@@ -274,6 +274,11 @@
       border-color: #8E44AD;
       color: #512E5F;
     }
+    .status-banner.cancelled {
+      background: #FDEDEC;
+      border-color: #C0392B;
+      color: #78281F;
+    }
 
     .status-badge {
       display: inline-flex;
@@ -616,6 +621,7 @@
         <option value="order_pending">⏳ Commande En Attente</option>
         <option value="order_shipped">🛵 Commande Expédiée</option>
         <option value="order_delivered">✨ Commande Livrée</option>
+        <option value="cancelled">❌ Commande Annulée</option>
       </select>
     </div>
 
@@ -727,8 +733,8 @@
           <span>Frais de livraison (Abidjan) :</span>
           <span id="summaryDelivery">1 500 XOF</span>
         </div>
-        <div class="totals-row" id="discountRow" style="display: none; color: #27AE60;">
-          <span>Remise accordée :</span>
+        <div class="totals-row" id="discountRow" style="display: none; color: #27AE60; font-weight: 600;">
+          <span id="discountLabel">Remise accordée :</span>
           <span id="summaryDiscount">- 0 XOF</span>
         </div>
         <div class="totals-row grand-total">
@@ -954,12 +960,31 @@
       }).join('');
 
       // Totals
-      const subtotal = Number(order.subtotal) || (Number(order.total) - Number(order.deliveryFee || 1500));
-      const delivery = Number(order.deliveryFee) || 1500;
-      const total = Number(order.total) || (subtotal + delivery);
+      const delivery = order.deliveryFee != null ? Number(order.deliveryFee) : 1500;
+      const discount = Number(order.discount) || 0;
+      const subtotal = Number(order.subtotal) || Math.max(0, (Number(order.total) || 0) - delivery + discount);
+      const total = order.total != null ? Number(order.total) : Math.max(0, subtotal - discount + delivery);
 
       document.getElementById('summarySubtotal').textContent = formatXOF(subtotal);
-      document.getElementById('summaryDelivery').textContent = formatXOF(delivery);
+      document.getElementById('summaryDelivery').textContent = delivery === 0 ? 'Gratuit' : formatXOF(delivery);
+
+      const discountRow = document.getElementById('discountRow');
+      const discountLabel = document.getElementById('discountLabel');
+      const summaryDiscount = document.getElementById('summaryDiscount');
+      if (discountRow && (discount > 0 || order.promoCode)) {
+        discountRow.style.display = 'flex';
+        if (discountLabel) {
+          discountLabel.textContent = order.promoCode
+            ? `Code promo (${order.promoCode}) :`
+            : 'Remise accordée :';
+        }
+        if (summaryDiscount) {
+          summaryDiscount.textContent = discount > 0 ? `- ${formatXOF(discount)}` : 'Suivi activé ✓';
+        }
+      } else if (discountRow) {
+        discountRow.style.display = 'none';
+      }
+
       document.getElementById('summaryGrandTotal').textContent = formatXOF(total);
       document.getElementById('paymentMethodLabel').textContent = `Règlement : ${order.paymentLabel || order.paymentMethod || 'Wave CI'}`;
 

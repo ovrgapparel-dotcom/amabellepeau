@@ -1214,8 +1214,17 @@
               <span class="value" id="sideSubtotal">0 XOF</span>
             </div>
 
-            <div class="summary-row discount-row" id="sideDiscountRow" style="display: none;">
-              <span>Remise promo (<span id="sideDiscountName"></span>)</span>
+            <!-- Quick Promo Code Box in Checkout -->
+            <div style="margin: 8px 0 12px;">
+              <div style="display:flex;gap:6px;">
+                <input type="text" id="checkoutPromoInput" placeholder="Code promo / Vendeur" maxlength="24" style="flex:1;padding:7px 10px;border:1px solid var(--color-border);border-radius:var(--radius-md);font-size:12px;text-transform:uppercase;font-family:monospace;">
+                <button type="button" onclick="applyCheckoutPromo()" style="padding:7px 12px;background:var(--color-green);color:#fff;border:none;border-radius:var(--radius-md);font-size:12px;font-weight:700;cursor:pointer;">Appliquer</button>
+              </div>
+              <div id="checkoutPromoFeedback" style="font-size:11px;margin-top:4px;display:none;"></div>
+            </div>
+
+            <div class="summary-row discount-row" id="sideDiscountRow" style="display: none; align-items:center;">
+              <span>Remise promo (<span id="sideDiscountName"></span>) <button type="button" onclick="removeCheckoutPromo()" style="background:none;border:none;color:#c0392b;cursor:pointer;font-size:11px;font-weight:700;margin-left:4px;text-decoration:underline;">Retirer</button></span>
               <span class="value" id="sideDiscountVal">-0 XOF</span>
             </div>
 
@@ -1282,6 +1291,10 @@
             <div class="receipt-row">
               <span class="label">Lieu de livraison :</span>
               <span class="val" id="receiptDeliveryAddress">—</span>
+            </div>
+            <div class="receipt-row" id="receiptPromoRow" style="display:none;">
+              <span class="label">Code promo appliqué :</span>
+              <span class="val" id="receiptPromoValue" style="color: var(--color-green-deep); font-weight:700;">—</span>
             </div>
             <div class="receipt-row">
               <span class="label">Mode de règlement :</span>
@@ -1550,6 +1563,7 @@
 
   <!-- Cart & Payments JS Modules -->
   <script src="js/storage-db.js"></script>
+  <script src="js/admin-store.js"></script>
   <script src="js/cart.js"></script>
   <script src="js/payments.js"></script>
   <script src="js/order-invoice-engine.js"></script>
@@ -1598,14 +1612,18 @@
       }, 3500);
     }
 
-    // Load Cart from LocalStorage
+    // Load Cart from LocalStorage / Cart Manager
     function loadCartData() {
-      const saved = localStorage.getItem('amabellepeau_cart');
-      if (saved) {
-        try {
-          cart = JSON.parse(saved);
-        } catch (e) {
-          cart = [];
+      if (typeof Cart !== 'undefined') {
+        cart = Cart.getItems();
+      } else {
+        const saved = localStorage.getItem('amabellepeau_cart');
+        if (saved) {
+          try {
+            cart = JSON.parse(saved);
+          } catch (e) {
+            cart = [];
+          }
         }
       }
 
@@ -1621,7 +1639,21 @@
       const savedPromo = localStorage.getItem('amabellepeau_promo');
       if (savedPromo) {
         try {
-          currentPromo = JSON.parse(savedPromo);
+          const parsedPromo = JSON.parse(savedPromo);
+          if (parsedPromo && parsedPromo.code && typeof AdminStore !== 'undefined' && AdminStore.validatePromoCode) {
+            const check = AdminStore.validatePromoCode(parsedPromo.code);
+            if (check.valid) {
+              currentPromo = check;
+              localStorage.setItem('amabellepeau_promo', JSON.stringify(currentPromo));
+              const inp = document.getElementById('checkoutPromoInput');
+              if (inp) inp.value = check.code;
+            } else {
+              currentPromo = null;
+              localStorage.removeItem('amabellepeau_promo');
+            }
+          } else {
+            currentPromo = parsedPromo;
+          }
         } catch (e) {
           currentPromo = null;
         }
@@ -1692,6 +1724,40 @@
       }
 
       return { subtotal, discountAmount, shippingCost, total };
+    }
+
+    function applyCheckoutPromo() {
+      const inp = document.getElementById('checkoutPromoInput');
+      const fb = document.getElementById('checkoutPromoFeedback');
+      const code = (inp ? inp.value : '').trim().toUpperCase();
+      if (!code) {
+        if (fb) { fb.style.display = 'block'; fb.style.color = '#c0392b'; fb.textContent = 'Veuillez saisir un code promo.'; }
+        return;
+      }
+      const res = (typeof AdminStore !== 'undefined' && AdminStore.validatePromoCode)
+        ? AdminStore.validatePromoCode(code)
+        : { valid: false, message: 'Code promo invalide.' };
+      if (res.valid) {
+        currentPromo = res;
+        localStorage.setItem('amabellepeau_promo', JSON.stringify(currentPromo));
+        if (fb) { fb.style.display = 'block'; fb.style.color = '#1B4D1E'; fb.textContent = `✓ ${res.code} : ${res.label}`; }
+        calculateCheckoutTotals();
+        showToast(`Code promo ${res.code} appliqué ✓`, 'success');
+      } else {
+        if (fb) { fb.style.display = 'block'; fb.style.color = '#c0392b'; fb.textContent = res.message || 'Code invalide.'; }
+        showToast(res.message || 'Code promo invalide', 'error');
+      }
+    }
+
+    function removeCheckoutPromo() {
+      currentPromo = null;
+      localStorage.removeItem('amabellepeau_promo');
+      const inp = document.getElementById('checkoutPromoInput');
+      const fb = document.getElementById('checkoutPromoFeedback');
+      if (inp) inp.value = '';
+      if (fb) { fb.style.display = 'none'; fb.textContent = ''; }
+      calculateCheckoutTotals();
+      showToast('Code promo retiré.');
     }
 
     // Navigation between steps
@@ -1856,11 +1922,14 @@
 
     // Execute Payment with payments.js
     function executePayment() {
-      const { total } = calculateCheckoutTotals();
+      const { subtotal, discountAmount, total } = calculateCheckoutTotals();
       const orderNumber = typeof generateOrderNumber === 'function' ? generateOrderNumber() : `ABP-${Date.now().toString(36).toUpperCase()}`;
 
       const orderData = {
         orderNumber,
+        subtotal,
+        discount: discountAmount,
+        promoCode: currentPromo ? currentPromo.code : null,
         total,
         customerName: `${orderInfo.prenom} ${orderInfo.nom}`,
         phone: orderInfo.phone,
@@ -1916,7 +1985,16 @@
       document.getElementById('receiptPaymentMethod').textContent = paymentLabels[selectedPayment] || 'Mobile Money';
       document.getElementById('receiptTotalPaid').textContent = formatXOF(confirmedOrderData.total);
 
-      // Create full order record in OrderInvoiceEngine
+      // Show promo code on Step 4 receipt if active
+      const receiptPromoRow = document.getElementById('receiptPromoRow');
+      const receiptPromoVal = document.getElementById('receiptPromoValue');
+      if (receiptPromoRow && receiptPromoVal && currentPromo) {
+        const { discountAmount } = calculateCheckoutTotals();
+        receiptPromoRow.style.display = 'flex';
+        receiptPromoVal.textContent = `${currentPromo.code} (-${formatXOF(discountAmount)})`;
+      }
+
+      // Create full order record in OrderInvoiceEngine (also updates partner sales & commissions)
       let registeredOrder = null;
       if (typeof OrderInvoiceEngine !== 'undefined') {
         const { subtotal, discountAmount } = calculateCheckoutTotals();
@@ -1933,6 +2011,11 @@
           subtotal: subtotal,
           discount: discountAmount,
           total: confirmedOrderData.total,
+          promoCode: currentPromo ? currentPromo.code : null,
+          partnerId: currentPromo ? currentPromo.partnerId : null,
+          partnerName: currentPromo ? currentPromo.partnerName : null,
+          discountPercent: currentPromo ? (currentPromo.discountPercent || 0) : 0,
+          commissionPercent: currentPromo ? (currentPromo.commissionPercent || 0) : 0,
           paymentMethod: selectedPayment,
           paymentLabel: paymentLabels[selectedPayment] || 'Mobile Money',
           paymentStatus: 'succeeded',
@@ -1969,8 +2052,12 @@
         custWaBtn.href = `https://wa.me/2250799108108?text=${encodeURIComponent('Bonjour, voici ma commande ' + confirmedOrderData.orderNumber + ' - Facture: ' + window.location.origin + '/' + invoiceUrl)}`;
       }
 
-      // Clear cart from LocalStorage
+      // Clear cart & promo from LocalStorage
+      if (typeof Cart !== 'undefined' && typeof Cart.clear === 'function') {
+        Cart.clear();
+      }
       localStorage.removeItem('amabellepeau_cart');
+      localStorage.removeItem('abp_cart');
       localStorage.removeItem('amabellepeau_promo');
       const cartCountEl = document.getElementById('headerCartCount');
       if (cartCountEl) cartCountEl.textContent = '0';

@@ -893,8 +893,8 @@
             </div>
 
             <!-- Discount Row (Hidden if no discount) -->
-            <div class="summary-row discount-row" id="summaryDiscountRow" style="display: none;">
-              <span>Remise promo (<span id="discountCodeName"></span>)</span>
+            <div class="summary-row discount-row" id="summaryDiscountRow" style="display: none; align-items:center;">
+              <span>Remise promo (<span id="discountCodeName"></span>) <button type="button" onclick="removePromoCode()" style="background:none;border:none;color:#c0392b;cursor:pointer;font-size:11px;font-weight:700;margin-left:4px;text-decoration:underline;" title="Retirer ce code">Retirer</button></span>
               <span class="value" id="summaryDiscount">-0 XOF</span>
             </div>
 
@@ -1175,6 +1175,7 @@
 
   <!-- Cart and Payments modules -->
   <script src="js/storage-db.js"></script>
+  <script src="js/admin-store.js"></script>
   <script src="js/cart.js"></script>
   <script src="js/payments.js"></script>
 
@@ -1241,11 +1242,30 @@
         }
       }
 
-      // Check saved promo
+      // Check saved promo & revalidate against AdminStore
       const savedPromo = localStorage.getItem(PROMO_KEY);
       if (savedPromo) {
         try {
-          currentPromo = JSON.parse(savedPromo);
+          const parsedPromo = JSON.parse(savedPromo);
+          if (parsedPromo && parsedPromo.code && typeof AdminStore !== 'undefined' && AdminStore.validatePromoCode) {
+            const check = AdminStore.validatePromoCode(parsedPromo.code);
+            if (check.valid) {
+              currentPromo = check;
+              localStorage.setItem(PROMO_KEY, JSON.stringify(currentPromo));
+              const inp = document.getElementById('promoCodeInput');
+              const fb = document.getElementById('promoFeedback');
+              if (inp) inp.value = check.code;
+              if (fb) {
+                fb.textContent = `Code "${check.code}" actif (${check.label})`;
+                fb.className = 'promo-feedback success';
+              }
+            } else {
+              currentPromo = null;
+              localStorage.removeItem(PROMO_KEY);
+            }
+          } else {
+            currentPromo = parsedPromo;
+          }
         } catch (e) {
           currentPromo = null;
         }
@@ -1435,7 +1455,7 @@
       document.getElementById('summaryTotal').textContent = formatXOF(total);
     }
 
-    // Promo code handler
+    // Promo code handler (unified via AdminStore)
     function applyPromoCode() {
       const input = document.getElementById('promoCodeInput');
       const feedback = document.getElementById('promoFeedback');
@@ -1447,36 +1467,40 @@
         return;
       }
 
-      // Dynamic check across all partner & representative codes
-      let matchedPromo = VALID_PROMOS[code] || null;
-      if (!matchedPromo) {
-        try {
-          const partners = JSON.parse(localStorage.getItem('abp_admin_partners_v2') || localStorage.getItem('abp_admin_influencers') || '[]');
-          const match = partners.find(p => p.code && p.code.trim().toUpperCase() === code && p.status !== 'inactive');
-          if (match) {
-            const disc = match.discountPercent || 5;
-            matchedPromo = {
-              discountPercent: disc,
-              commissionPercent: match.rate || match.commissionPercent || 15,
-              partnerName: match.name,
-              partnerId: match.id,
-              label: `-${disc}% (Partenaire: ${match.name})`
-            };
-          }
-        } catch(e) {}
+      let result = null;
+      if (typeof AdminStore !== 'undefined' && typeof AdminStore.validatePromoCode === 'function') {
+        result = AdminStore.validatePromoCode(code);
+      } else if (VALID_PROMOS[code]) {
+        result = { valid: true, isPartner: false, code, ...VALID_PROMOS[code] };
+      } else {
+        result = { valid: false, message: `Le code "${code}" n'est pas valide ou est expiré.` };
       }
 
-      if (matchedPromo) {
-        currentPromo = { code, ...matchedPromo };
+      if (result && result.valid) {
+        currentPromo = result;
         localStorage.setItem(PROMO_KEY, JSON.stringify(currentPromo));
-        feedback.textContent = `Code "${code}" appliqué avec succès (${matchedPromo.label}) !`;
+        feedback.textContent = `Code "${result.code}" appliqué avec succès (${result.label}) !`;
         feedback.className = 'promo-feedback success';
         calculateSummary();
-        showToast(`Remise appliquée : ${matchedPromo.label}`, 'success');
+        showToast(`Remise appliquée : ${result.label}`, 'success');
       } else {
-        feedback.textContent = `Le code "${code}" n'est pas valide ou est expiré.`;
+        feedback.textContent = (result && result.message) || `Le code "${code}" n'est pas valide ou est expiré.`;
         feedback.className = 'promo-feedback error';
       }
+    }
+
+    function removePromoCode() {
+      currentPromo = null;
+      localStorage.removeItem(PROMO_KEY);
+      const inp = document.getElementById('promoCodeInput');
+      const fb = document.getElementById('promoFeedback');
+      if (inp) inp.value = '';
+      if (fb) {
+        fb.textContent = '';
+        fb.className = 'promo-feedback';
+      }
+      calculateSummary();
+      showToast('Code promotionnel retiré.');
     }
 
     // Modal Clear Cart Handlers

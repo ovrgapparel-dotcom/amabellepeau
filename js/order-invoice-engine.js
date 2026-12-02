@@ -77,6 +77,15 @@
       color: '#8E44AD',
       icon: '✨',
       customerNote: 'Votre colis vous a été remis en main propre. Nous vous remercions pour votre confiance en AMABELLEPEAU.'
+    },
+    cancelled: {
+      key: 'cancelled',
+      label: 'Commande Annulée',
+      shortDesc: 'Commande annulée ou remboursée',
+      badgeClass: 'badge-danger',
+      color: '#C0392B',
+      icon: '❌',
+      customerNote: 'Cette commande a été annulée.'
     }
   };
 
@@ -175,6 +184,15 @@
         primaryMerchantSlug = itemsList[0].merchantId || 'ets-marie-andrea';
       }
 
+      const subtotalVal = Number(orderPayload.subtotal) || Math.max(0, (Number(orderPayload.total) || 0) - (Number(orderPayload.deliveryFee) || 1500));
+      const discountVal = Number(orderPayload.discount) || 0;
+      const netSubtotalVal = Math.max(0, subtotalVal - discountVal);
+      const promoCodeVal = orderPayload.promoCode ? String(orderPayload.promoCode).trim().toUpperCase() : null;
+      const commRateVal = Number(orderPayload.commissionPercent) || 0;
+      const commAmountVal = (promoCodeVal && orderPayload.partnerId && commRateVal > 0)
+        ? Math.round((netSubtotalVal * commRateVal) / 100)
+        : (Number(orderPayload.commissionAmount) || 0);
+
       const newOrder = {
         id: orderNumber,
         orderNumber: orderNumber,
@@ -187,10 +205,17 @@
         address: orderPayload.address || orderPayload.commune || 'Abidjan, Côte d\'Ivoire',
         landmark: orderPayload.landmark || '',
         deliveryMethod: orderPayload.deliveryMethod || 'Livraison Standard Abidjan (24-48h)',
-        deliveryFee: Number(orderPayload.deliveryFee) || 1500,
-        subtotal: Number(orderPayload.subtotal) || Number(orderPayload.total) - 1500,
-        discount: Number(orderPayload.discount) || 0,
+        deliveryFee: orderPayload.deliveryFee != null ? Number(orderPayload.deliveryFee) : 1500,
+        subtotal: subtotalVal,
+        discount: discountVal,
+        netSubtotal: netSubtotalVal,
         total: Number(orderPayload.total) || 0,
+        promoCode: promoCodeVal,
+        partnerId: orderPayload.partnerId || null,
+        partnerName: orderPayload.partnerName || null,
+        discountPercent: Number(orderPayload.discountPercent) || 0,
+        commissionPercent: commRateVal,
+        commissionAmount: commAmountVal,
         paymentMethod: orderPayload.paymentMethod || 'wave',
         paymentLabel: orderPayload.paymentLabel || 'Mobile Money',
         paymentStatus: statusKey === 'payment_received' ? 'succeeded' : 'pending',
@@ -212,6 +237,22 @@
 
       this.saveOrders(orders);
 
+      // Sync promo code sale & partner commission into AdminStore ledger
+      if (newOrder.promoCode && typeof AdminStore !== 'undefined' && typeof AdminStore.recordPartnerSale === 'function') {
+        try {
+          const recordedSale = AdminStore.recordPartnerSale(newOrder);
+          if (recordedSale) {
+            newOrder.partnerId = recordedSale.partnerId;
+            newOrder.partnerName = recordedSale.partnerName;
+            newOrder.commissionPercent = recordedSale.commissionRate;
+            newOrder.commissionAmount = recordedSale.commissionXof;
+            this.saveOrders(orders);
+          }
+        } catch (e) {
+          console.warn('OrderInvoiceEngine: Failed to record partner sale', e);
+        }
+      }
+
       // Keep latest order reference for instant invoice viewing
       try {
         localStorage.setItem('abp_latest_order', JSON.stringify(newOrder));
@@ -230,12 +271,21 @@
       if (!order) return null;
 
       order.orderStatus = newStatusKey;
-      if (newStatusKey === 'payment_received') {
+      if (newStatusKey === 'payment_received' || newStatusKey === 'delivered' || newStatusKey === 'order_delivered') {
         order.paymentStatus = 'succeeded';
+      } else if (newStatusKey === 'cancelled' || newStatusKey === 'refunded') {
+        order.paymentStatus = 'cancelled';
       }
       order.updatedAt = new Date().toISOString();
 
       this.saveOrders(orders);
+
+      if (typeof AdminStore !== 'undefined' && typeof AdminStore.syncSaleStatusForOrder === 'function') {
+        try {
+          AdminStore.syncSaleStatusForOrder(order.id || id, newStatusKey);
+        } catch (e) {}
+      }
+
       return order;
     },
 
@@ -276,7 +326,7 @@ Votre commande *${order.id}* est enregistrée.
 📌 *Statut actuel :* ${statusObj.icon} *${statusObj.label.toUpperCase()}*
 💡 _${statusObj.customerNote}_
 
-💰 *Total réglé :* ${this.formatXOF(order.total)}
+💰 *Total réglé :* ${this.formatXOF(order.total)}${order.promoCode ? `\n🏷️ *Code Promo (${order.promoCode}) :* -${this.formatXOF(order.discount || 0)}` : ''}
 💳 *Moyen de paiement :* ${order.paymentLabel || order.paymentMethod}
 🚚 *Livraison :* ${order.commune} (${order.address})
 
@@ -429,7 +479,7 @@ Date : ${order.date}
 Marchand assigné : *${order.merchant}*
 
 📌 *Statut :* ${statusObj.icon} *${statusObj.label.toUpperCase()}*
-💰 *Montant :* ${this.formatXOF(order.total)} (Sous-total: ${this.formatXOF(order.subtotal)} + Livraison: ${this.formatXOF(order.deliveryFee)})
+💰 *Montant :* ${this.formatXOF(order.total)} (Sous-total: ${this.formatXOF(order.subtotal)}${order.discount ? ` - Remise: ${this.formatXOF(order.discount)}` : ''} + Livraison: ${this.formatXOF(order.deliveryFee)})${order.promoCode ? `\n🏷️ *Code Promo :* ${order.promoCode}${order.partnerName ? ` (${order.partnerName} — Comm. ${order.commissionPercent || 15}%: ${this.formatXOF(order.commissionAmount || 0)})` : ''}` : ''}
 💳 *Paiement :* ${order.paymentLabel || order.paymentMethod} (${order.paymentStatus})
 
 👤 *Client :* ${order.customerName} (${order.phone})
