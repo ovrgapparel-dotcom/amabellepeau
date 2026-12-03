@@ -1675,7 +1675,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
           subtitle: 'Découvrez la vidéo exclusive du rituel d\'entretien de barbe haut de gamme.',
           type: 'video',
           mediaUrl: 'assets/images/products/amabellebarbe-homme.jpg',
-          videoUrl: 'https://assets.mixkit.co/videos/preview/mixkit-hands-of-a-barber-massaging-and-grooming-a-beard-43048-large.mp4',
+          videoUrl: '',
           badge: 'Vidéo & Démo',
           targetUrl: 'produit.html?id=prod-kit-barbe-amabellebarbe',
           active: true,
@@ -1699,26 +1699,93 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
       return defaultPromos;
     }
 
-    // Hydrate images & videos from IndexedDB; never leak raw idb: URLs before IDB is ready
+    // Hydrate images & videos from IndexedDB; never leak raw idb:/cloud: URLs or broken Mixkit 403 URL
     list.forEach(pr => {
       const safeMediaFb = 'assets/images/products/ets-marie-andrea-catalogue.jpg';
+      if (pr.videoUrl && String(pr.videoUrl).includes('assets.mixkit.co/videos/preview/mixkit-hands-of-a-barber')) {
+        pr.videoUrl = '';
+      }
+      const isVidPointer = pr.videoUrl && (String(pr.videoUrl).startsWith('idb:') || String(pr.videoUrl).startsWith('cloud:'));
       if (typeof ABPStorage !== 'undefined' && ABPStorage.cache) {
         const idbKey = pr.mediaUrl && String(pr.mediaUrl).startsWith('idb:') ? pr.mediaUrl.replace('idb:', '') : 'promo_img_' + pr.id;
         const cached = ABPStorage.getImage(idbKey);
         if (cached) pr.mediaUrl = cached;
         else if (pr.mediaUrl && String(pr.mediaUrl).startsWith('idb:')) pr.mediaUrl = safeMediaFb;
 
-        if (pr.videoUrl && String(pr.videoUrl).startsWith('idb:')) {
-          const cachedV = ABPStorage.getImage(pr.videoUrl.replace('idb:', ''));
+        if (isVidPointer) {
+          const vidKey = String(pr.videoUrl).replace(/^idb:/, '').replace(/^cloud:/, '');
+          const cachedV = ABPStorage.getImage(vidKey) || ABPStorage.getImage('promo_vid_' + pr.id);
           pr.videoUrl = cachedV || '';
         }
       } else {
         if (pr.mediaUrl && String(pr.mediaUrl).startsWith('idb:')) pr.mediaUrl = safeMediaFb;
-        if (pr.videoUrl && String(pr.videoUrl).startsWith('idb:')) pr.videoUrl = '';
+        if (isVidPointer) pr.videoUrl = '';
       }
     });
 
     return list;
+  },
+
+  _escapeHtmlAttr: function(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  },
+
+  _parseVideoSource: function(url) {
+    const raw = String(url || '').trim();
+    if (!raw || raw.startsWith('idb:') || raw.startsWith('cloud:')) {
+      return { kind: 'none', src: '' };
+    }
+    if (raw.includes('assets.mixkit.co/videos/preview/mixkit-hands-of-a-barber')) {
+      return { kind: 'none', src: '' };
+    }
+    // YouTube watch, short, shorts, or embed URLs
+    const ytMatch = raw.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{6,15})/i);
+    if (ytMatch && ytMatch[1]) {
+      return {
+        kind: 'youtube',
+        id: ytMatch[1],
+        src: 'https://www.youtube-nocookie.com/embed/' + ytMatch[1] + '?rel=0&playsinline=1'
+      };
+    }
+    // Vimeo URLs
+    const vimeoMatch = raw.match(/(?:player\.vimeo\.com\/video\/|vimeo\.com\/)(\d+)/i);
+    if (vimeoMatch && vimeoMatch[1]) {
+      return {
+        kind: 'vimeo',
+        id: vimeoMatch[1],
+        src: 'https://player.vimeo.com/video/' + vimeoMatch[1]
+      };
+    }
+    if (/^(data:video\/|https?:\/\/|\/|assets\/|\.\.\/assets\/)/i.test(raw)) {
+      return { kind: 'video', src: raw };
+    }
+    return { kind: 'none', src: '' };
+  },
+
+  buildVideoEmbedHtml: function(promo, posterSrc, options) {
+    const opts = options || {};
+    const fallbackPoster = opts.fallbackPoster || 'assets/images/products/ets-marie-andrea-catalogue.jpg';
+    const safePoster = this._escapeHtmlAttr(posterSrc || fallbackPoster);
+    const safeFallback = this._escapeHtmlAttr(fallbackPoster);
+    const safeTitle = this._escapeHtmlAttr((promo && promo.title) || 'Vidéo promotionnelle');
+
+    let rawVideo = promo && promo.videoUrl ? String(promo.videoUrl) : '';
+    if ((rawVideo.startsWith('idb:') || rawVideo.startsWith('cloud:')) && typeof ABPStorage !== 'undefined' && typeof ABPStorage.getImage === 'function') {
+      const k = rawVideo.replace(/^idb:/, '').replace(/^cloud:/, '');
+      rawVideo = ABPStorage.getImage(k) || ABPStorage.getImage('promo_vid_' + promo.id) || '';
+    }
+    const parsed = this._parseVideoSource(rawVideo);
+    if (parsed.kind === 'youtube' || parsed.kind === 'vimeo') {
+      return '<iframe src="' + this._escapeHtmlAttr(parsed.src) + '" title="' + safeTitle + '" style="width:100%;height:100%;border:0;display:block;background:#000;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy"></iframe>';
+    }
+    if (parsed.kind === 'video') {
+      return '<video src="' + this._escapeHtmlAttr(parsed.src) + '" poster="' + safePoster + '" controls playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;background:#000;display:block;" onerror="var d=document.createElement(\'img\');d.src=\'' + safePoster + '\';d.alt=\'' + safeTitle + '\';d.style.cssText=\'width:100%;height:100%;object-fit:cover;display:block;\';d.onerror=function(){this.onerror=null;this.src=\'' + safeFallback + '\';};this.replaceWith(d);"></video>';
+    }
+    return '<img src="' + safePoster + '" alt="' + safeTitle + '" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.onerror=null;this.src=\'' + safeFallback + '\';">';
   },
 
   savePromotions: function(data, skipCloudPush) {
@@ -1735,6 +1802,8 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
           if (pr.videoUrl && pr.videoUrl.startsWith('data:')) {
             ABPStorage.setImage('promo_vid_' + pr.id, pr.videoUrl);
             updatedVideo = 'idb:promo_vid_' + pr.id;
+          } else if (pr.videoUrl && String(pr.videoUrl).startsWith('cloud:')) {
+            updatedVideo = pr.videoUrl;
           }
 
           return Object.assign({}, pr, {
@@ -1757,31 +1826,185 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     }
   },
 
+  _getVideoSignature: function(dataUrl) {
+    const s = String(dataUrl || '');
+    if (!s) return '';
+    return s.length + ':' + s.slice(0, 48) + ':' + s.slice(-48);
+  },
+
+  _getLocalVideoSigs: function() {
+    try {
+      return JSON.parse(localStorage.getItem('abp_promo_video_sigs') || '{}');
+    } catch (e) {
+      return {};
+    }
+  },
+
+  _setLocalVideoSig: function(promoId, sig) {
+    try {
+      const sigs = this._getLocalVideoSigs();
+      if (sig) sigs[promoId] = sig;
+      else delete sigs[promoId];
+      localStorage.setItem('abp_promo_video_sigs', JSON.stringify(sigs));
+    } catch (e) {}
+  },
+
+  _uploadVideoChunksToCloud: async function(promoId, dataUrl, nowIso) {
+    if (typeof fetch === 'undefined' || !dataUrl || dataUrl.length > 16000000) return false;
+    try {
+      const cfg = this._getCloudConfig();
+      const sig = this._getVideoSignature(dataUrl);
+      const localSigs = this._getLocalVideoSigs();
+      if (localSigs[promoId] === sig) {
+        return true;
+      }
+      const chunkSize = 380000;
+      const chunkCount = Math.ceil(dataUrl.length / chunkSize);
+      const ts = nowIso || new Date().toISOString();
+
+      for (let i = 0; i < chunkCount; i++) {
+        const slice = dataUrl.slice(i * chunkSize, (i + 1) * chunkSize);
+        const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
+          method: 'POST',
+          headers: {
+            'apikey': cfg.key,
+            'Authorization': `Bearer ${cfg.key}`,
+            'Content-Type': 'application/json',
+            'Prefer': 'resolution=merge-duplicates'
+          },
+          body: JSON.stringify([{
+            id: `_promo_vid_${promoId}_${i}`,
+            data: { promoId, index: i, chunk: slice },
+            updated_at: ts
+          }])
+        });
+        if (!res.ok) return false;
+      }
+
+      const metaRes = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
+        method: 'POST',
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify([{
+          id: `_promo_vid_${promoId}_meta`,
+          data: { promoId, chunkCount, totalLength: dataUrl.length, sig },
+          updated_at: ts
+        }])
+      });
+      if (!metaRes.ok) return false;
+      this._setLocalVideoSig(promoId, sig);
+      return true;
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] _uploadVideoChunksToCloud error:', e);
+      return false;
+    }
+  },
+
+  _downloadVideoChunksFromCloud: async function(promoId) {
+    if (typeof fetch === 'undefined' || !promoId) return false;
+    this._downloadingPromoVideos = this._downloadingPromoVideos || {};
+    if (this._downloadingPromoVideos[promoId]) return false;
+    this._downloadingPromoVideos[promoId] = true;
+    try {
+      const cfg = this._getCloudConfig();
+      const metaRes = await fetch(`${cfg.url}/rest/v1/${cfg.table}?id=eq._promo_vid_${encodeURIComponent(promoId)}_meta&select=*`, {
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`
+        }
+      });
+      if (!metaRes.ok) return false;
+      const metaRows = await metaRes.json();
+      if (!Array.isArray(metaRows) || !metaRows[0] || !metaRows[0].data) return false;
+      const meta = metaRows[0].data;
+      const chunkCount = Number(meta.chunkCount) || 0;
+      if (chunkCount <= 0) return false;
+
+      const localSigs = this._getLocalVideoSigs();
+      const hasCached = typeof ABPStorage !== 'undefined' && !!ABPStorage.getImage('promo_vid_' + promoId);
+      if (hasCached && meta.sig && localSigs[promoId] === meta.sig) {
+        return true;
+      }
+
+      const parts = new Array(chunkCount);
+      for (let i = 0; i < chunkCount; i++) {
+        const cRes = await fetch(`${cfg.url}/rest/v1/${cfg.table}?id=eq._promo_vid_${encodeURIComponent(promoId)}_${i}&select=*`, {
+          headers: {
+            'apikey': cfg.key,
+            'Authorization': `Bearer ${cfg.key}`
+          }
+        });
+        if (!cRes.ok) return false;
+        const cRows = await cRes.json();
+        if (!Array.isArray(cRows) || !cRows[0] || !cRows[0].data || typeof cRows[0].data.chunk !== 'string') return false;
+        parts[i] = cRows[0].data.chunk;
+      }
+
+      const fullDataUrl = parts.join('');
+      if (!fullDataUrl.startsWith('data:')) return false;
+      if (typeof ABPStorage !== 'undefined' && typeof ABPStorage.setImage === 'function') {
+        await ABPStorage.setImage('promo_vid_' + promoId, fullDataUrl);
+      }
+      if (meta.sig) this._setLocalVideoSig(promoId, meta.sig);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('abp_promotions_updated', { detail: this.getPromotions() }));
+      }
+      return true;
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] _downloadVideoChunksFromCloud error:', e);
+      return false;
+    } finally {
+      this._downloadingPromoVideos[promoId] = false;
+    }
+  },
+
   pushPromotionsToCloud: async function(promosOpt) {
     if (typeof fetch === 'undefined') return { success: false, error: 'fetch unavailable' };
     try {
       const cfg = this._getCloudConfig();
       const rawPromos = Array.isArray(promosOpt) ? promosOpt : this.getPromotions();
-      const cloudSafePromos = rawPromos.map(pr => {
-        const copy = { ...pr };
+      const nowIso = new Date().toISOString();
+      const cloudSafePromos = [];
+
+      for (let i = 0; i < rawPromos.length; i++) {
+        const copy = { ...rawPromos[i] };
+        const rawVidPointer = copy.videoUrl ? String(copy.videoUrl) : '';
         if (typeof ABPStorage !== 'undefined' && typeof ABPStorage.getImage === 'function') {
           if (copy.mediaUrl && String(copy.mediaUrl).startsWith('idb:')) {
             const resolvedM = ABPStorage.getImage(copy.mediaUrl.replace('idb:', ''));
             if (resolvedM) copy.mediaUrl = resolvedM;
           }
-          if (copy.videoUrl && String(copy.videoUrl).startsWith('idb:')) {
-            const resolvedV = ABPStorage.getImage(copy.videoUrl.replace('idb:', ''));
+          if (rawVidPointer.startsWith('idb:') || rawVidPointer.startsWith('cloud:')) {
+            const k = rawVidPointer.replace(/^idb:/, '').replace(/^cloud:/, '');
+            const resolvedV = ABPStorage.getImage(k) || ABPStorage.getImage('promo_vid_' + copy.id);
             if (resolvedV) copy.videoUrl = resolvedV;
           }
         }
         if (copy.mediaUrl && String(copy.mediaUrl).startsWith('idb:')) copy.mediaUrl = '';
-        if (copy.videoUrl && String(copy.videoUrl).startsWith('idb:')) copy.videoUrl = '';
         if (copy.mediaUrl && String(copy.mediaUrl).startsWith('data:') && copy.mediaUrl.length > 450000) copy.mediaUrl = '';
-        if (copy.videoUrl && String(copy.videoUrl).startsWith('data:') && copy.videoUrl.length > 450000) copy.videoUrl = '';
-        return copy;
-      });
+
+        if (copy.videoUrl && String(copy.videoUrl).includes('assets.mixkit.co/videos/preview/mixkit-hands-of-a-barber')) {
+          copy.videoUrl = '';
+        }
+        if (copy.videoUrl && String(copy.videoUrl).startsWith('idb:')) {
+          copy.videoUrl = '';
+        }
+        if (copy.videoUrl && String(copy.videoUrl).startsWith('data:') && copy.videoUrl.length > 400000) {
+          if (copy.videoUrl.length <= 16000000) {
+            const uploadedOk = await this._uploadVideoChunksToCloud(copy.id, copy.videoUrl, nowIso);
+            copy.videoUrl = uploadedOk ? ('cloud:promo_vid_' + copy.id) : '';
+          } else {
+            copy.videoUrl = '';
+          }
+        }
+        cloudSafePromos.push(copy);
+      }
+
       const deletedIds = this.getDeletedPromotionIds();
-      const nowIso = new Date().toISOString();
       const rows = [
         { id: '_promotions_list', data: cloudSafePromos, updated_at: nowIso },
         { id: '_deleted_promotions', data: deletedIds, updated_at: nowIso }
@@ -1830,6 +2053,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         const deletedNow = this.getDeletedPromotionIds();
         const localList = this.getPromotions();
         const mergedMap = new Map();
+        const cloudVideoIdsToFetch = [];
         let shouldPushBack = false;
 
         localList.forEach(lp => {
@@ -1841,6 +2065,9 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         listRow.data.forEach(cp => {
           if (!cp || !cp.id || deletedNow.includes(String(cp.id))) return;
           const k = String(cp.id);
+          if (cp.videoUrl && String(cp.videoUrl).startsWith('cloud:promo_vid_')) {
+            cloudVideoIdsToFetch.push(k);
+          }
           const lp = mergedMap.get(k);
           if (!lp) {
             mergedMap.set(k, cp);
@@ -1854,7 +2081,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
                 ...lp,
                 ...cp,
                 mediaUrl: cp.mediaUrl || lp.mediaUrl,
-                videoUrl: cp.videoUrl || lp.videoUrl
+                videoUrl: cp.videoUrl !== undefined ? (cp.videoUrl || lp.videoUrl) : lp.videoUrl
               });
             } else if (ltValid && (!ctValid || lt > ct) && this._isAdminContext()) {
               shouldPushBack = true;
@@ -1867,6 +2094,9 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         if (shouldPushBack) {
           this.pushPromotionsToCloud(merged);
         }
+        cloudVideoIdsToFetch.forEach(pid => {
+          this._downloadVideoChunksFromCloud(pid);
+        });
         console.log(`[AdminStore CloudSync] Promotions synchronisées: ${merged.length} campagnes.`);
         return merged;
       } else if (this._isAdminContext() && localStorage.getItem('abp_admin_promotions')) {
@@ -1896,6 +2126,9 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     if (promo.mediaUrl && promo.mediaUrl.startsWith('data:') && typeof ABPStorage !== 'undefined') {
       ABPStorage.setImage('promo_img_' + promo.id, promo.mediaUrl);
     }
+    if (promo.videoUrl && promo.videoUrl.startsWith('data:') && typeof ABPStorage !== 'undefined') {
+      ABPStorage.setImage('promo_vid_' + promo.id, promo.videoUrl);
+    }
     list.unshift(promo);
     this.savePromotions(list);
     return promo;
@@ -1907,6 +2140,14 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     if (idx !== -1) {
       if (data.mediaUrl && data.mediaUrl.startsWith('data:') && typeof ABPStorage !== 'undefined') {
         ABPStorage.setImage('promo_img_' + id, data.mediaUrl);
+      }
+      if (data.videoUrl && data.videoUrl.startsWith('data:') && typeof ABPStorage !== 'undefined') {
+        ABPStorage.setImage('promo_vid_' + id, data.videoUrl);
+      } else if (data.videoUrl === '' && typeof ABPStorage !== 'undefined' && typeof ABPStorage.setImage === 'function') {
+        try {
+          if (ABPStorage.cache) delete ABPStorage.cache['promo_vid_' + id];
+          this._setLocalVideoSig(id, '');
+        } catch (e) {}
       }
       list[idx] = { ...list[idx], ...data, updatedAt: new Date().toISOString() };
       this.savePromotions(list);

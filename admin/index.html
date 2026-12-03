@@ -1908,19 +1908,19 @@
 
           <!-- Video upload / URL section -->
           <div class="form-group" id="promoVideoSection" style="display:none;">
-            <label class="form-label">Fichier Vidéo (MP4, WEBM) ou Lien Vidéo Direct</label>
+            <label class="form-label">Fichier Vidéo (MP4, WEBM) ou Lien Vidéo (YouTube, Vimeo, MP4)</label>
             <div class="upload-box" onclick="document.getElementById('promoVideoUpload').click()">
               <input type="file" id="promoVideoUpload" accept="video/mp4,video/webm" style="display:none;" onclick="event.stopPropagation()" onchange="handlePromoVideoUpload(this)">
               <div style="font-size:22px;">🎬</div>
-              <div style="font-size:12px;font-weight:700;color:var(--color-green);">Téléverser un court spot vidéo (max 20MB)</div>
+              <div style="font-size:12px;font-weight:700;color:var(--color-green);">Téléverser un court spot vidéo (sync cloud jusqu'à 12MB)</div>
             </div>
             <div id="promoVideoPreviewWrap" style="display:none;margin-top:6px;">
-              <video id="promoVideoPreview" controls style="max-width:100%;max-height:140px;border-radius:var(--radius-md);"></video>
+              <video id="promoVideoPreview" controls playsinline style="max-width:100%;max-height:140px;border-radius:var(--radius-md);"></video>
               <button type="button" class="btn btn-ghost btn-sm" style="color:#e74c3c;" onclick="removePromoVideo()">Retirer la vidéo</button>
             </div>
             <div style="margin-top:6px;">
-              <span style="font-size:11px;color:var(--color-text-muted);">Ou URL vidéo externe :</span>
-              <input type="url" id="promoInputVideoUrl" class="form-input" placeholder="https://..." style="margin-top:2px;">
+              <span style="font-size:11px;color:var(--color-text-muted);">Ou URL vidéo externe (YouTube, Vimeo ou MP4 direct) :</span>
+              <input type="url" id="promoInputVideoUrl" class="form-input" placeholder="https://www.youtube.com/watch?v=... ou https://.../spot.mp4" style="margin-top:2px;">
             </div>
           </div>
 
@@ -3564,6 +3564,7 @@
     // ── PROMOTIONS, BANNERS & SHORT VIDEOS LOGIC ──
     let uploadedPromoMediaBase64 = null;
     let uploadedPromoVideoBase64 = null;
+    let _promoVideoCleared = false;
 
     function handlePromoTypeChange(type) {
       const videoSection = document.getElementById('promoVideoSection');
@@ -3621,13 +3622,20 @@
         alert("La vidéo dépasse la taille maximale recommandée de 25MB.");
         return;
       }
+      const syncWarning = file.size > 11.5 * 1024 * 1024;
       const reader = new FileReader();
       reader.onload = function(e) {
         uploadedPromoVideoBase64 = e.target.result;
+        _promoVideoCleared = false;
         const v = document.getElementById('promoVideoPreview');
-        v.src = uploadedPromoVideoBase64;
-        document.getElementById('promoVideoPreviewWrap').style.display = 'block';
-        showAdminToast('Spot vidéo prêt pour diffusion ✓');
+        if (v) v.src = uploadedPromoVideoBase64;
+        const wrap = document.getElementById('promoVideoPreviewWrap');
+        if (wrap) wrap.style.display = 'block';
+        if (syncWarning) {
+          showAdminToast('Vidéo chargée localement (>12MB : utilisez YouTube/Vimeo pour la synchro multi-navigateurs)', 'Avertissement');
+        } else {
+          showAdminToast('Spot vidéo prêt pour diffusion & synchro cloud ✓');
+        }
       };
       reader.readAsDataURL(file);
       if (inputOrFile && inputOrFile.value !== undefined) {
@@ -3637,8 +3645,13 @@
 
     function removePromoVideo() {
       uploadedPromoVideoBase64 = null;
+      _promoVideoCleared = true;
       const inp = document.getElementById('promoVideoUpload');
       if (inp) inp.value = '';
+      const urlInp = document.getElementById('promoInputVideoUrl');
+      if (urlInp) urlInp.value = '';
+      const v = document.getElementById('promoVideoPreview');
+      if (v) v.src = '';
       const wrap = document.getElementById('promoVideoPreviewWrap');
       if (wrap) wrap.style.display = 'none';
     }
@@ -3647,6 +3660,7 @@
       document.getElementById('promoForm').reset();
       removePromoMedia();
       removePromoVideo();
+      _promoVideoCleared = false;
       document.getElementById('editPromoId').value = '';
       document.getElementById('modalPromoTitle').textContent = 'Nouvelle Campagne Promotionnelle';
       handlePromoTypeChange('banner');
@@ -3658,14 +3672,17 @@
       const p = promos.find(item => item.id === id);
       if (!p) return;
 
+      _promoVideoCleared = false;
       document.getElementById('editPromoId').value = p.id;
       document.getElementById('promoInputTitle').value = p.title || '';
       document.getElementById('promoInputSubtitle').value = p.subtitle || '';
       document.getElementById('promoInputType').value = p.type || 'banner';
       document.getElementById('promoInputBadge').value = p.badge || '';
       document.getElementById('promoInputTarget').value = p.targetUrl || '';
+      const rawVidUrl = p.videoUrl ? String(p.videoUrl) : '';
+      const isExternalVid = rawVidUrl && !rawVidUrl.startsWith('data:') && !rawVidUrl.startsWith('idb:') && !rawVidUrl.startsWith('cloud:');
       if (document.getElementById('promoInputVideoUrl')) {
-        document.getElementById('promoInputVideoUrl').value = (p.videoUrl && !p.videoUrl.startsWith('data:') && !p.videoUrl.startsWith('idb:')) ? p.videoUrl : '';
+        document.getElementById('promoInputVideoUrl').value = isExternalVid ? rawVidUrl : '';
       }
 
       handlePromoTypeChange(p.type || 'banner');
@@ -3685,18 +3702,27 @@
         removePromoMedia();
       }
 
-      if (p.type === 'video' && p.videoUrl) {
-        let resolvedVid = p.videoUrl;
-        if (resolvedVid.startsWith('idb:') && typeof ABPStorage !== 'undefined') {
-          const cachedV = ABPStorage.getImage(resolvedVid.replace('idb:', ''));
-          if (cachedV) resolvedVid = cachedV;
+      if (p.type === 'video' && rawVidUrl) {
+        let resolvedVid = rawVidUrl;
+        if ((resolvedVid.startsWith('idb:') || resolvedVid.startsWith('cloud:')) && typeof ABPStorage !== 'undefined') {
+          const k = resolvedVid.replace(/^idb:/, '').replace(/^cloud:/, '');
+          resolvedVid = ABPStorage.getImage(k) || ABPStorage.getImage('promo_vid_' + p.id) || '';
         }
         uploadedPromoVideoBase64 = resolvedVid.startsWith('data:') ? resolvedVid : null;
+        const parsedVid = (typeof AdminStore._parseVideoSource === 'function')
+          ? AdminStore._parseVideoSource(resolvedVid)
+          : { kind: resolvedVid ? 'video' : 'none', src: resolvedVid };
         const v = document.getElementById('promoVideoPreview');
-        v.src = resolvedVid;
-        document.getElementById('promoVideoPreviewWrap').style.display = 'block';
+        if (parsedVid.kind === 'video' && parsedVid.src) {
+          v.src = parsedVid.src;
+          document.getElementById('promoVideoPreviewWrap').style.display = 'block';
+        } else {
+          v.src = '';
+          document.getElementById('promoVideoPreviewWrap').style.display = 'none';
+        }
       } else {
         removePromoVideo();
+        _promoVideoCleared = false;
       }
 
       document.getElementById('modalPromoTitle').textContent = 'Modifier la Campagne Promotionnelle';
@@ -3715,7 +3741,8 @@
       const promoId = editId || ('promo-' + Date.now());
 
       let finalMediaUrl = uploadedPromoMediaBase64 || (currentPromo ? currentPromo.mediaUrl : 'assets/images/products/ets-marie-andrea-catalogue.jpg');
-      let finalVideoUrl = uploadedPromoVideoBase64 || document.getElementById('promoInputVideoUrl')?.value.trim() || (currentPromo ? (currentPromo.videoUrl || '') : '');
+      const typedVideoUrl = document.getElementById('promoInputVideoUrl')?.value.trim() || '';
+      let finalVideoUrl = uploadedPromoVideoBase64 || typedVideoUrl || (_promoVideoCleared ? '' : (currentPromo ? (currentPromo.videoUrl || '') : ''));
 
       // Store large data URLs directly in IndexedDB for 100% quota safety
       if (finalMediaUrl && finalMediaUrl.startsWith('data:') && typeof ABPStorage !== 'undefined') {
@@ -3740,6 +3767,7 @@
         startDate: currentPromo ? (currentPromo.startDate || new Date().toISOString().split('T')[0]) : new Date().toISOString().split('T')[0]
       };
 
+      _promoVideoCleared = false;
       if (editId) {
         AdminStore.updatePromotion(editId, promo);
         showAdminToast('Campagne mise à jour avec succès ✓');
@@ -3767,17 +3795,25 @@
         container.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:30px;color:var(--color-text-muted);">Aucune promotion enregistrée. Cliquez sur "+ Nouvelle Promotion" pour diffuser une bannière ou vidéo.</div>`;
         return;
       }
-      container.innerHTML = promos.map(p => `
+      container.innerHTML = promos.map(p => {
+        const posterSrc = getAdminImgSrc(p.mediaUrl);
+        const parsedVid = (typeof AdminStore._parseVideoSource === 'function')
+          ? AdminStore._parseVideoSource(p.videoUrl)
+          : { kind: 'none', src: '' };
+        const hasPlayableVideo = p.type === 'video' && parsedVid.kind !== 'none';
+        const previewHtml = (p.type === 'video' && typeof AdminStore.buildVideoEmbedHtml === 'function')
+          ? AdminStore.buildVideoEmbedHtml(p, posterSrc, { fallbackPoster: '../assets/images/products/cat-1.png' })
+          : `<img src="${posterSrc}" alt="${p.title}" onerror="this.onerror=null;this.src='../assets/images/products/cat-1.png'">`;
+        return `
         <div class="promo-media-card">
           <div class="promo-media-preview">
-            ${p.type === 'video' && p.videoUrl ? `
-              <video src="${p.videoUrl}" poster="${getAdminImgSrc(p.mediaUrl)}" style="width:100%;height:100%;object-fit:cover;" muted loop onmouseover="this.play()" onmouseout="this.pause()"></video>
-              <div style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,0.7);color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;">🎬 SPOT VIDÉO</div>
+            ${previewHtml}
+            ${hasPlayableVideo ? `
+              <div style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,0.7);color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;pointer-events:none;">🎬 SPOT VIDÉO</div>
             ` : `
-              <img src="${getAdminImgSrc(p.mediaUrl)}" alt="${p.title}" onerror="this.onerror=null;this.src='../assets/images/products/cat-1.png'">
-              <div style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,0.7);color:#C9A84C;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;">${p.type === 'banner' ? '🖼️ BANNIÈRE' : '📣 PUBLICITÉ'}</div>
+              <div style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,0.7);color:#C9A84C;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;pointer-events:none;">${p.type === 'banner' ? '🖼️ BANNIÈRE' : (p.type === 'video' ? '🎬 VIDÉO (AFFICHE)' : '📣 PUBLICITÉ')}</div>
             `}
-            <div style="position:absolute;top:8px;right:8px;background:${p.active ? '#27AE60' : '#7f8c8d'};color:#fff;padding:2px 8px;border-radius:var(--radius-full);font-size:10px;font-weight:700;">
+            <div style="position:absolute;top:8px;right:8px;background:${p.active ? '#27AE60' : '#7f8c8d'};color:#fff;padding:2px 8px;border-radius:var(--radius-full);font-size:10px;font-weight:700;pointer-events:none;">
               ${p.active ? '● EN LIGNE' : '○ EN PAUSE'}
             </div>
           </div>
@@ -3797,7 +3833,7 @@
             </div>
           </div>
         </div>
-      `).join('');
+      `; }).join('');
     }
 
     function togglePromoStatus(id) {
@@ -3959,6 +3995,13 @@
         renderAdminPreorders();
       }
     }
+
+    window.addEventListener('abp_promotions_updated', () => {
+      const panel = document.getElementById('view-promotions');
+      if (panel && panel.classList.contains('active')) {
+        renderAdminPromotions();
+      }
+    });
   
 </script>
   <!-- Offline Service Worker Registration -->

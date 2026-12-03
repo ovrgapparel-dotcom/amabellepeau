@@ -5,7 +5,7 @@
  * Caches core assets and scripts for 100% offline browsing.
  */
 
-const CACHE_NAME = 'abp-v2.8';
+const CACHE_NAME = 'abp-v2.9';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

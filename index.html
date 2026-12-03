@@ -2727,28 +2727,33 @@
 
     function renderStorefrontPromotions() {
       const container = document.getElementById('storefrontPromotionsContainer');
+      const sectionEl = document.getElementById('promotions-vedettes');
       if (!container || typeof AdminStore === 'undefined') return;
       const promos = AdminStore.getPromotions().filter(p => p.active !== false);
       if (promos.length === 0) {
-        document.getElementById('promotions-vedettes').style.display = 'none';
+        if (sectionEl) sectionEl.style.display = 'none';
         return;
       }
+      if (sectionEl) sectionEl.style.display = '';
       container.innerHTML = promos.map(p => {
-        const resolvedVid = (p.videoUrl && String(p.videoUrl).startsWith('idb:') && typeof ABPStorage !== 'undefined' && ABPStorage.resolveImage)
-          ? ABPStorage.resolveImage(p.videoUrl, '')
-          : (p.videoUrl || '');
-        const hasPlayableVideo = p.type === 'video' && resolvedVid && !String(resolvedVid).startsWith('idb:');
+        const posterSrc = getPromoImgSrc(p.mediaUrl);
+        const parsedVid = (typeof AdminStore._parseVideoSource === 'function')
+          ? AdminStore._parseVideoSource(p.videoUrl)
+          : { kind: 'none', src: '' };
+        const hasPlayableVideo = p.type === 'video' && parsedVid.kind !== 'none';
+        const mediaHtml = (p.type === 'video' && typeof AdminStore.buildVideoEmbedHtml === 'function')
+          ? AdminStore.buildVideoEmbedHtml(p, posterSrc, { fallbackPoster: 'assets/images/products/ets-marie-andrea-catalogue.jpg' })
+          : `<img src="${posterSrc}" alt="${p.title}" style="width:100%;height:100%;object-fit:cover;display:block;" onerror="this.onerror=null;this.src='assets/images/products/ets-marie-andrea-catalogue.jpg'">`;
         return `
         <div class="promo-card" style="background:#fff;border-radius:var(--radius-xl);overflow:hidden;border:1px solid rgba(201,168,76,0.3);box-shadow:0 10px 28px rgba(0,0,0,0.06);transition:transform 0.3s ease;">
           <div style="height:210px;background:#0D1A0D;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+            ${mediaHtml}
             ${hasPlayableVideo ? `
-              <video src="${resolvedVid}" poster="${getPromoImgSrc(p.mediaUrl)}" controls style="width:100%;height:100%;object-fit:cover;"></video>
-              <div style="position:absolute;top:12px;left:12px;background:rgba(13,26,13,0.8);color:#fff;padding:3px 10px;border-radius:var(--radius-full);font-size:11px;font-weight:700;display:flex;align-items:center;gap:4px;">
+              <div style="position:absolute;top:12px;left:12px;background:rgba(13,26,13,0.8);color:#fff;padding:3px 10px;border-radius:var(--radius-full);font-size:11px;font-weight:700;display:flex;align-items:center;gap:4px;pointer-events:none;">
                 <span>🎬</span> ${p.badge || 'Vidéo Démo'}
               </div>
             ` : `
-              <img src="${getPromoImgSrc(p.mediaUrl)}" alt="${p.title}" style="width:100%;height:100%;object-fit:cover;" onerror="this.onerror=null;this.src='assets/images/products/ets-marie-andrea-catalogue.jpg'">
-              <div style="position:absolute;top:12px;left:12px;background:var(--color-gold);color:#0D1A0D;padding:3px 12px;border-radius:var(--radius-full);font-size:11px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;">
+              <div style="position:absolute;top:12px;left:12px;background:var(--color-gold);color:#0D1A0D;padding:3px 12px;border-radius:var(--radius-full);font-size:11px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;pointer-events:none;">
                 ${p.badge || 'Offre Exclusivité'}
               </div>
             `}
