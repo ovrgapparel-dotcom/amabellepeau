@@ -543,7 +543,7 @@
 
   function generateCode() {
     const name = document.getElementById('infName').value || 'ABP';
-    const base  = name.toUpperCase().replace(/\s+/g,'').replace(/[^A-Z]/g,'').substring(0,5);
+    const base  = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g,'').substring(0,5) || 'ABP';
     const suffix = Math.floor(10 + Math.random() * 90);
     document.getElementById('infCode').value = base + suffix;
     updatePreview();
@@ -569,11 +569,11 @@
 
   function saveInfluencer() {
     const name = document.getElementById('infName').value.trim();
-    const phone = document.getElementById('infPhone').value.trim();
-    const code  = document.getElementById('infCode').value.trim().toUpperCase();
+    const phone = document.getElementById('infPhone').value.trim() || '—';
+    const code  = document.getElementById('infCode').value.trim().toUpperCase().replace(/\s+/g, '');
 
-    if (!name || !phone || !code) {
-      showToast('Veuillez remplir tous les champs obligatoires.', 'error');
+    if (!name || !code) {
+      showToast('Veuillez saisir le nom complet et le code promo.', 'error');
       return;
     }
 

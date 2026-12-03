@@ -910,9 +910,21 @@ const AdminStore = {
 
   // ── Unified Partners Network (Representatives, Influencers, Resellers, Affiliates) ──
   PARTNERS_KEY: 'abp_admin_partners_v2',
+  DELETED_PARTNERS_KEY: 'abp_deleted_partners_v1',
   PARTNER_SALES_KEY: 'abp_partner_sales_v2',
   PARTNER_PAYOUTS_KEY: 'abp_partner_payouts_v2',
   MIN_PAYOUT_THRESHOLD_XOF: 2000,
+
+  getDeletedPartnerIds: function() {
+    try {
+      const raw = localStorage.getItem(this.DELETED_PARTNERS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.map(String);
+      }
+    } catch (e) {}
+    return [];
+  },
 
   formatXOF: function(amount) {
     return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(Number(amount) || 0)) + ' XOF';
@@ -1026,25 +1038,34 @@ const AdminStore = {
   },
 
   getPartners: function() {
+    const deletedIds = this.getDeletedPartnerIds();
     let list = null;
     try {
       const s = localStorage.getItem(this.PARTNERS_KEY);
-      if (s) list = JSON.parse(s);
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) {
+          list = parsed.filter(p => p && !deletedIds.includes(String(p.id)));
+        }
+      }
     } catch(e){}
 
-    if (!Array.isArray(list) || list.length === 0) {
-      list = DEFAULT_PARTNERS.map(p => ({ ...p }));
-      this.savePartners(list);
+    if (!Array.isArray(list)) {
+      list = DEFAULT_PARTNERS.filter(p => !deletedIds.includes(String(p.id))).map(p => ({ ...p }));
+      this.savePartners(list, true);
     }
     return list;
   },
 
-  savePartners: function(data) {
+  savePartners: function(data, skipCloudPush) {
     try {
       localStorage.setItem(this.PARTNERS_KEY, JSON.stringify(data));
       // Keep legacy keys in sync so any other script continues to work seamlessly
       localStorage.setItem('abp_admin_representatives', JSON.stringify(data));
       localStorage.setItem('abp_admin_influencers', JSON.stringify(data));
+      if (!skipCloudPush) {
+        this.pushPartnersToCloud(data);
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('abp_partners_updated', { detail: data }));
       }
@@ -1053,17 +1074,115 @@ const AdminStore = {
     }
   },
 
+  pushPartnersToCloud: async function(partnersOpt) {
+    if (typeof fetch === 'undefined') return { success: false, error: 'fetch unavailable' };
+    try {
+      const cfg = this._getCloudConfig();
+      const rawPartners = Array.isArray(partnersOpt) ? partnersOpt : this.getPartners();
+      const deletedIds = this.getDeletedPartnerIds();
+      const nowIso = new Date().toISOString();
+      const rows = [
+        { id: '_partners_directory', data: rawPartners, updated_at: nowIso },
+        { id: '_deleted_partners', data: deletedIds, updated_at: nowIso }
+      ];
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
+        method: 'POST',
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify(rows)
+      });
+      if (!res.ok) return { success: false, error: await res.text() };
+      return { success: true, count: rawPartners.length };
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] pushPartners error:', e);
+      return { success: false, error: e.message };
+    }
+  },
+
+  syncPartnersFromCloud: async function() {
+    if (this._partnerSyncInProgress || typeof fetch === 'undefined') return null;
+    this._partnerSyncInProgress = true;
+    try {
+      const cfg = this._getCloudConfig();
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}?id=in.(_partners_directory,_deleted_partners)&select=*`, {
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`
+        }
+      });
+      if (!res.ok) return null;
+      const records = await res.json();
+      if (!Array.isArray(records) || !records.length) return null;
+
+      const delRow = records.find(r => r.id === '_deleted_partners');
+      if (delRow && Array.isArray(delRow.data)) {
+        const mergedDel = Array.from(new Set([...this.getDeletedPartnerIds(), ...delRow.data.map(String)]));
+        try { localStorage.setItem(this.DELETED_PARTNERS_KEY, JSON.stringify(mergedDel)); } catch (e) {}
+      }
+
+      const dirRow = records.find(r => r.id === '_partners_directory');
+      if (dirRow && Array.isArray(dirRow.data)) {
+        const deletedNow = this.getDeletedPartnerIds();
+        const localList = this.getPartners();
+        const mergedMap = new Map();
+
+        localList.forEach(lp => {
+          if (lp && lp.id && !deletedNow.includes(String(lp.id))) {
+            mergedMap.set(String(lp.id), lp);
+          }
+        });
+
+        dirRow.data.forEach(cp => {
+          if (!cp || !cp.id || deletedNow.includes(String(cp.id))) return;
+          const k = String(cp.id);
+          const lp = mergedMap.get(k);
+          if (!lp) {
+            mergedMap.set(k, cp);
+          } else {
+            const ct = cp.updatedAt ? Date.parse(cp.updatedAt) : 0;
+            const lt = lp.updatedAt ? Date.parse(lp.updatedAt) : 0;
+            const ctValid = !isNaN(ct) && ct > 0;
+            const ltValid = !isNaN(lt) && lt > 0;
+            if ((ctValid && (!ltValid || ct >= lt)) || (!ltValid && !ctValid && (cp.code !== lp.code || cp.status !== lp.status))) {
+              mergedMap.set(k, { ...lp, ...cp });
+            }
+          }
+        });
+
+        const merged = Array.from(mergedMap.values());
+        this.savePartners(merged, true);
+        return merged;
+      }
+      return null;
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] syncPartners error:', e);
+      return null;
+    } finally {
+      this._partnerSyncInProgress = false;
+    }
+  },
+
   addPartner: function(p) {
     const list = this.getPartners();
+    const nowIso = new Date().toISOString();
     const idPrefix = p.role === 'influencer' ? 'inf-' : (p.role === 'reseller' ? 'res-' : 'rep-');
-    if (!p.id) p.id = idPrefix + Date.now();
+    if (!p.id) p.id = idPrefix + Date.now() + '-' + Math.random().toString(36).slice(2, 5);
 
-    // Generate clean tracking/promo code if missing
+    try {
+      const deleted = this.getDeletedPartnerIds().filter(d => d !== String(p.id));
+      localStorage.setItem(this.DELETED_PARTNERS_KEY, JSON.stringify(deleted));
+    } catch (e) {}
+
+    // Generate clean tracking/promo code if missing (preserving normalized ASCII letters from accented names)
     if (!p.code) {
-      const base = (p.name || 'PART').replace(/[^a-zA-Z]/g, '').substring(0, 6).toUpperCase();
-      p.code = base + '15';
+      const cleanAscii = (p.name || 'ABP').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]/g, '').substring(0, 6).toUpperCase();
+      p.code = (cleanAscii || 'ABP') + '15';
     } else {
-      p.code = p.code.trim().toUpperCase();
+      p.code = String(p.code).trim().toUpperCase().replace(/\s+/g, '');
     }
 
     // Ensure promo code uniqueness
@@ -1085,7 +1204,8 @@ const AdminStore = {
     p.paidCommission = p.paidAmount;
     p.pendingBalance = Math.max(0, p.commissionDue - p.paidAmount);
     p.status = p.status || 'active';
-    p.joinedDate = p.joinedDate || new Date().toISOString().split('T')[0];
+    p.joinedDate = p.joinedDate || nowIso.split('T')[0];
+    p.updatedAt = p.updatedAt || nowIso;
 
     // Assign appropriate roleLabel
     if (!p.roleLabel) {
@@ -1126,6 +1246,7 @@ const AdminStore = {
       p.paidAmount = Number(p.paidAmount != null ? p.paidAmount : (p.paidCommission || 0));
       p.paidCommission = p.paidAmount;
       p.pendingBalance = Math.max(0, p.commissionDue - p.paidAmount);
+      p.updatedAt = new Date().toISOString();
       this.savePartners(list);
       return p;
     }
@@ -1133,6 +1254,13 @@ const AdminStore = {
   },
 
   deletePartner: function(id) {
+    try {
+      const deleted = this.getDeletedPartnerIds();
+      if (!deleted.includes(String(id))) {
+        deleted.push(String(id));
+        localStorage.setItem(this.DELETED_PARTNERS_KEY, JSON.stringify(deleted));
+      }
+    } catch (e) {}
     let list = this.getPartners().filter(p => p.id !== id);
     this.savePartners(list);
     return list;
@@ -1827,6 +1955,7 @@ if (typeof window !== 'undefined') {
     setTimeout(() => {
       AdminStore.syncMerchantsFromCloud();
       AdminStore.syncPromotionsFromCloud();
+      AdminStore.syncPartnersFromCloud();
     }, 60);
   } catch (e) {}
 }

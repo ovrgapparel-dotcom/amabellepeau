@@ -1756,7 +1756,7 @@
         <h3 class="admin-modal-title" id="modalPartnerTitle">Nouveau Partenaire & Code Tracking</h3>
         <button class="admin-modal-close" onclick="closePartnerModal()">&times;</button>
       </div>
-      <form id="partnerForm" onsubmit="handlePartnerFormSubmit(event)">
+      <form id="partnerForm" novalidate onsubmit="handlePartnerFormSubmit(event)">
         <div class="admin-modal-body">
           <input type="hidden" id="editPartnerId">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);">
@@ -1784,8 +1784,8 @@
               <input type="text" id="partnerInputCode" class="form-input" placeholder="ex: KOUAME15" style="text-transform:uppercase;font-family:monospace;font-weight:700;" required>
             </div>
             <div class="form-group">
-              <label class="form-label">Téléphone / Wave / Orange Money *</label>
-              <input type="text" id="partnerInputPhone" class="form-input" placeholder="+225 07 00 00 00 00" required>
+              <label class="form-label">Téléphone / Wave / Orange Money</label>
+              <input type="text" id="partnerInputPhone" class="form-input" placeholder="+225 07 00 00 00 00">
             </div>
           </div>
 
@@ -1803,12 +1803,12 @@
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);">
             <div class="form-group">
               <label class="form-label">Taux de Commission Partenaire (%) *</label>
-              <input type="number" id="partnerInputRate" class="form-input" value="15" min="2" max="30" required>
+              <input type="number" id="partnerInputRate" class="form-input" value="15" min="0" max="50" step="0.5" required>
               <span style="font-size:10px;color:var(--color-text-muted);">Barème AMABELLEPEAU standard : 15%</span>
             </div>
             <div class="form-group">
               <label class="form-label">Remise Offerte au Client (%) *</label>
-              <input type="number" id="partnerInputDiscount" class="form-input" value="5" min="0" max="25" required>
+              <input type="number" id="partnerInputDiscount" class="form-input" value="5" min="0" max="50" step="0.5" required>
               <span style="font-size:10px;color:var(--color-text-muted);">Réduction appliquée avec son code (ex: 5% ou 10%)</span>
             </div>
           </div>
@@ -2534,11 +2534,16 @@
         if (typeof AdminStore !== 'undefined' && typeof AdminStore.syncPromotionsFromCloud === 'function') {
           await AdminStore.syncPromotionsFromCloud();
         }
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.syncPartnersFromCloud === 'function') {
+          await AdminStore.syncPartnersFromCloud();
+        }
         renderAdminProducts();
         renderAdminMerchants();
         renderAdminPromotions();
+        renderAdminRepresentatives();
+        renderAdminInfluencers();
         renderOverview();
-        showAdminToast('✓ Synchronisation Cloud (produits, marchands & promos) réussie !');
+        showAdminToast('✓ Synchronisation Cloud (produits, marchands, promos & partenaires) réussie !');
       } catch(e) {
         showAdminToast('Erreur de synchronisation Cloud: ' + e.message, false);
       } finally {
@@ -2555,6 +2560,9 @@
       }
       if (typeof AdminStore !== 'undefined' && typeof AdminStore.pushPromotionsToCloud === 'function') {
         await AdminStore.pushPromotionsToCloud();
+      }
+      if (typeof AdminStore !== 'undefined' && typeof AdminStore.pushPartnersToCloud === 'function') {
+        await AdminStore.pushPartnersToCloud();
       }
       if (res && res.success) {
         showAdminToast(`✓ ${res.count} produits, marchands & promos synchronisés sur le Cloud !`);
@@ -2910,7 +2918,7 @@
               <td>
                 <div style="display:flex;gap:4px;flex-wrap:wrap;">
                   <button class="btn-action" onclick="openPartnerReportModal('${r.id}')" title="Rapport Vendeur & Calcul">📊 Rapport</button>
-                  <button class="btn-action btn-action-primary" onclick="openPayoutModal('${r.id}', '${r.name.replace(/'/g, "\'")}', ${r.pendingBalance || 0}, '${r.code}')">💳 Verser</button>
+                  <button class="btn-action btn-action-primary" onclick="openPayoutModal('${r.id}', '${String(r.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}', ${r.pendingBalance || 0}, '${r.code}')">💳 Verser</button>
                   <a href="../commission-agreement.html" target="_blank" class="btn-action" title="Contrat de Partenariat Commercial">📄</a>
                   <button class="btn-action" onclick="openEditPartnerModal('${r.id}')" title="Modifier">✏️</button>
                   <button class="btn-action btn-action-danger" onclick="deletePartnerItem('${r.id}')" title="Supprimer">🗑️</button>
@@ -3181,7 +3189,7 @@
             <td>
               <div style="display:flex;gap:4px;white-space:nowrap;">
                 <button class="btn-action" onclick="openPartnerReportModal('${inf.id}')" title="Rapport Vendeur">📊</button>
-                <button class="btn-action btn-action-primary" onclick="openPayoutModal('${inf.id}', '${inf.name.replace(/'/g, "\'")}', ${inf.pendingBalance || 0}, '${inf.code}')">💳 Verser</button>
+                <button class="btn-action btn-action-primary" onclick="openPayoutModal('${inf.id}', '${String(inf.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}', ${inf.pendingBalance || 0}, '${inf.code}')">💳 Verser</button>
                 <button class="btn-action" onclick="openEditPartnerModal('${inf.id}')" title="Modifier">✏️</button>
                 <button class="btn-action btn-action-danger" onclick="deletePartnerItem('${inf.id}')" title="Retirer">✕</button>
               </div>
@@ -3209,6 +3217,7 @@
       document.getElementById('partnerInputRate').value = 15;
       document.getElementById('partnerInputDiscount').value = defaultRole === 'influencer' ? 10 : 5;
       document.getElementById('modalPartnerOverlay').classList.add('active');
+      setTimeout(() => { document.getElementById('partnerInputName')?.focus(); }, 60);
     }
 
     function openEditPartnerModal(id) {
@@ -3242,15 +3251,18 @@
       if (editId) return; // do not overwrite code when editing
       const name = document.getElementById('partnerInputName').value.trim();
       const rate = document.getElementById('partnerInputRate').value || '15';
-      if (name.length >= 3) {
-        const clean = name.replace(/[^a-zA-Z]/g, '').substring(0, 6).toUpperCase();
-        document.getElementById('partnerInputCode').value = clean + rate;
+      if (name.length >= 2) {
+        const clean = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]/g, '').substring(0, 6).toUpperCase();
+        if (clean) {
+          document.getElementById('partnerInputCode').value = clean + rate;
+        }
       }
     }
 
     function generateRandomPartnerCode() {
       const name = document.getElementById('partnerInputName').value.trim();
-      const base = name ? name.replace(/[^a-zA-Z]/g, '').substring(0, 5).toUpperCase() : 'ABP';
+      const clean = name ? name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]/g, '').substring(0, 5).toUpperCase() : '';
+      const base = clean || 'ABP';
       const rand = Math.floor(10 + Math.random() * 90);
       document.getElementById('partnerInputCode').value = base + rand;
     }
@@ -3269,49 +3281,86 @@
 
     function handlePartnerFormSubmit(e) {
       e.preventDefault();
-      const editId = document.getElementById('editPartnerId').value;
-      const role = document.getElementById('partnerInputRole').value;
-      const roleLabels = {
-        representative: 'Représentant Mandaté',
-        influencer: 'Ambassadeur / Influenceur',
-        reseller: 'Revendeur Mandaté',
-        affiliate: 'Affilié / Prescripteur'
-      };
+      try {
+        const editId = document.getElementById('editPartnerId').value;
+        const nameEl = document.getElementById('partnerInputName');
+        const codeEl = document.getElementById('partnerInputCode');
+        const nameVal = (nameEl?.value || '').trim();
+        let codeVal = (codeEl?.value || '').trim().toUpperCase().replace(/\s+/g, '');
 
-      const payload = {
-        name: document.getElementById('partnerInputName').value.trim(),
-        role: role,
-        roleLabel: roleLabels[role] || 'Partenaire',
-        code: document.getElementById('partnerInputCode').value.trim().toUpperCase(),
-        phone: document.getElementById('partnerInputPhone').value.trim(),
-        zone: document.getElementById('partnerInputZone').value.trim() || 'Abidjan',
-        handle: document.getElementById('partnerInputHandle').value.trim() || '@abidjan',
-        rate: Number(document.getElementById('partnerInputRate').value) || 15,
-        commissionPercent: Number(document.getElementById('partnerInputRate').value) || 15,
-        discountPercent: Number(document.getElementById('partnerInputDiscount').value ?? 5),
-        status: document.getElementById('partnerInputStatus')?.value || 'active'
-      };
+        if (!nameVal) {
+          showAdminToast('Veuillez saisir le nom complet du partenaire.', false);
+          nameEl?.focus();
+          return;
+        }
+        if (!codeVal) {
+          generateRandomPartnerCode();
+          codeVal = (codeEl?.value || '').trim().toUpperCase().replace(/\s+/g, '');
+        }
+        if (!codeVal) {
+          showAdminToast('Veuillez saisir ou générer un code promo.', false);
+          codeEl?.focus();
+          return;
+        }
 
-      const existingConflict = AdminStore.getPartners().find(p =>
-        (p.code || '').toUpperCase() === payload.code && p.id !== editId
-      );
-      if (existingConflict) {
-        alert(`Le code promo "${payload.code}" est déjà attribué à ${existingConflict.name}. Veuillez choisir un code unique.`);
-        return;
+        const role = document.getElementById('partnerInputRole').value || 'influencer';
+        const roleLabels = {
+          representative: 'Représentant Mandaté',
+          influencer: 'Ambassadeur / Influenceur',
+          reseller: 'Revendeur Mandaté',
+          affiliate: 'Affilié / Prescripteur'
+        };
+
+        const rawRate = document.getElementById('partnerInputRate').value;
+        const rawDisc = document.getElementById('partnerInputDiscount').value;
+        const rateNum = rawRate !== '' ? Math.max(0, Math.min(50, Number(rawRate))) : 15;
+        const discNum = rawDisc !== '' ? Math.max(0, Math.min(50, Number(rawDisc))) : 5;
+
+        const payload = {
+          name: nameVal,
+          role: role,
+          roleLabel: roleLabels[role] || 'Partenaire',
+          code: codeVal,
+          phone: (document.getElementById('partnerInputPhone')?.value || '').trim() || '—',
+          zone: (document.getElementById('partnerInputZone')?.value || '').trim() || 'Abidjan',
+          handle: (document.getElementById('partnerInputHandle')?.value || '').trim() || '@abidjan',
+          rate: isNaN(rateNum) ? 15 : rateNum,
+          commissionPercent: isNaN(rateNum) ? 15 : rateNum,
+          discountPercent: isNaN(discNum) ? 5 : discNum,
+          status: document.getElementById('partnerInputStatus')?.value || 'active'
+        };
+
+        const existingConflict = AdminStore.getPartners().find(p =>
+          (p.code || '').toUpperCase() === payload.code && p.id !== editId
+        );
+        if (existingConflict) {
+          showAdminToast(`Le code promo "${payload.code}" est déjà attribué à ${existingConflict.name}. Choisissez un autre code.`, false);
+          codeEl?.focus();
+          return;
+        }
+        const housePromos = (typeof AdminStore.getHousePromos === 'function') ? AdminStore.getHousePromos() : {};
+        if (housePromos[payload.code]) {
+          showAdminToast(`Le code "${payload.code}" est réservé aux codes boutique officiels. Choisissez un autre code.`, false);
+          codeEl?.focus();
+          return;
+        }
+
+        if (editId) {
+          AdminStore.updatePartner(editId, payload);
+          showAdminToast('Partenaire ' + payload.name + ' mis à jour & synchronisé ✓');
+        } else {
+          AdminStore.addPartner(payload);
+          showAdminToast('Partenaire ' + payload.name + ' (Code: ' + payload.code + ') activé & synchronisé ✓');
+        }
+
+        closePartnerModal();
+        renderAdminRepresentatives();
+        renderAdminInfluencers();
+        renderOverview();
+      } catch (err) {
+        console.error('handlePartnerFormSubmit error:', err);
+        showAdminToast('Erreur lors de l\'enregistrement du partenaire : ' + (err.message || err), false);
       }
-
-      if (editId) {
-        AdminStore.updatePartner(editId, payload);
-        showAdminToast('Partenaire ' + payload.name + ' mis à jour avec succès ✓');
-      } else {
-        AdminStore.addPartner(payload);
-        showAdminToast('Partenaire ' + payload.name + ' (Code: ' + payload.code + ') activé avec succès ✓');
-      }
-
-      closePartnerModal();
-      renderAdminRepresentatives();
-      renderAdminInfluencers();
-      renderOverview();
     }
 
     function deletePartnerItem(id) {
