@@ -536,7 +536,10 @@
 
     document.getElementById('merchantName').textContent     = m.name;
     document.getElementById('merchantCategory').textContent = m.category || 'Boutique Partenaire';
-    document.getElementById('merchantDesc').textContent     = m.desc || '';
+    var syncDateRaw = (typeof AdminStore !== 'undefined' && typeof AdminStore.getMerchantLastUpdated === 'function')
+      ? AdminStore.formatUpdateDate(AdminStore.getMerchantLastUpdated(m))
+      : '';
+    document.getElementById('merchantDesc').textContent     = (m.desc || '') + (syncDateRaw && syncDateRaw !== '—' ? ' (Catalogue mis à jour : ' + syncDateRaw + ')' : '');
     document.getElementById('merchantRating').textContent   = '★ ' + Number(m.rating || 5.0).toFixed(1);
     document.getElementById('merchantReviews').textContent  = m.reviews != null ? String(m.reviews) : '0';
     document.getElementById('productsHeading').textContent  = 'Produits de ' + m.name;

@@ -578,6 +578,64 @@ const AdminStore = {
     });
   },
 
+  /** Formats an ISO timestamp or legacy date string cleanly in French */
+  formatUpdateDate: function(val) {
+    if (!val) return '—';
+    const str = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+      const d = new Date(str);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) +
+               ' · ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      }
+    }
+    return str;
+  },
+
+  /** Returns latest synchronized ISO timestamp or display date across merchant profile and its products */
+  getMerchantLastUpdated: function(merchantOrId) {
+    const m = (typeof merchantOrId === 'object' && merchantOrId) ? merchantOrId : this.getMerchantById(merchantOrId);
+    if (!m) return '—';
+    let bestTs = 0;
+    let bestVal = m.updatedAt || m.joinedDate || '—';
+
+    if (m.updatedAt) {
+      const t = Date.parse(m.updatedAt);
+      if (!isNaN(t)) {
+        bestTs = t;
+        bestVal = m.updatedAt;
+      }
+    }
+
+    if (typeof ProductStore !== 'undefined') {
+      const linked = this.getProductsForMerchant(m);
+      linked.forEach(p => {
+        if (p && p.updatedAt) {
+          const pt = Date.parse(p.updatedAt);
+          if (!isNaN(pt) && pt > bestTs) {
+            bestTs = pt;
+            bestVal = p.updatedAt;
+          }
+        }
+      });
+    }
+    return bestVal;
+  },
+
+  /** Updates only a merchant's updatedAt timestamp (called when its products change) */
+  touchMerchantUpdatedAt: function(merchantOrId, isoTimestamp) {
+    if (!merchantOrId) return null;
+    const target = (typeof merchantOrId === 'object') ? this.getMerchantById(merchantOrId.id || merchantOrId.slug || merchantOrId.name) : this.getMerchantById(merchantOrId);
+    if (!target) return null;
+    const list = this.getMerchants();
+    const idx = list.findIndex(x => x.id === target.id);
+    if (idx === -1) return null;
+    const nowIso = isoTimestamp || new Date().toISOString();
+    list[idx] = { ...list[idx], updatedAt: nowIso };
+    this.saveMerchants(list);
+    return list[idx];
+  },
+
   /** Returns live product count for a merchant (falls back to stored productsCount if ProductStore unavailable) */
   getMerchantProductCount: function(merchantOrId) {
     const m = (typeof merchantOrId === 'object' && merchantOrId) ? merchantOrId : this.getMerchantById(merchantOrId);
@@ -622,7 +680,9 @@ const AdminStore = {
     if (list.some(x => x.slug === m.slug)) {
       m.slug = m.slug + '-' + String(Date.now()).slice(-4) + Math.random().toString(36).slice(2, 4);
     }
-    m.joinedDate = m.joinedDate || 'Aujourd’hui';
+    const nowIso = new Date().toISOString();
+    m.joinedDate = m.joinedDate || new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
+    m.updatedAt = m.updatedAt || nowIso;
     m.status = m.status || 'approved';
 
     // Un-delete if previously removed
@@ -654,12 +714,13 @@ const AdminStore = {
       if (data.banner && data.banner.startsWith('data:') && typeof ABPStorage !== 'undefined') {
         ABPStorage.setImage('merch_banner_' + targetId, data.banner);
       }
-      list[idx] = { ...prev, ...data };
+      const nowIso = data.updatedAt || new Date().toISOString();
+      list[idx] = { ...prev, ...data, updatedAt: nowIso };
       const updated = list[idx];
       this.saveMerchants(list);
 
-      // Cascade merchant rename onto linked products in ProductStore so cards stay synced
-      if (data.name && data.name !== prev.name && typeof ProductStore !== 'undefined') {
+      // Cascade merchant rename & update date onto linked products in ProductStore so listings stay synced
+      if (typeof ProductStore !== 'undefined') {
         try {
           const allProducts = ProductStore.getAll();
           let changed = false;
@@ -670,10 +731,13 @@ const AdminStore = {
             const pMId = String(p.merchantId || '').toLowerCase();
             const pMerch = String(p.merchant || '').toLowerCase();
             if (pMId === prevSlug || pMId === prevBare || pMId === String(prev.id).toLowerCase() || pMerch === prevName) {
-              if (!p.brand || p.brand.toLowerCase() === prevName) {
-                p.brand = data.name;
+              if (data.name && data.name !== prev.name) {
+                if (!p.brand || p.brand.toLowerCase() === prevName) {
+                  p.brand = data.name;
+                }
+                p.merchant = data.name;
               }
-              p.merchant = data.name;
+              p.updatedAt = nowIso;
               changed = true;
             }
           });
@@ -681,7 +745,7 @@ const AdminStore = {
             ProductStore.save(allProducts);
           }
         } catch(e) {
-          console.warn('Could not cascade merchant name to products:', e);
+          console.warn('Could not cascade merchant update to products:', e);
         }
       }
 
@@ -695,6 +759,7 @@ const AdminStore = {
     const item = list.find(m => m.id === id || m.slug === id);
     if (item) {
       item.status = status;
+      item.updatedAt = new Date().toISOString();
       this.saveMerchants(list);
       return item;
     }

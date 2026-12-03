@@ -27,10 +27,26 @@
     }
 
     /* Layout override for dashboard */
+    header.navbar .container {
+      max-width: 100%;
+      width: 100%;
+      padding: 0 var(--space-6);
+    }
+
     .app-layout {
       display: flex;
+      width: 100%;
+      max-width: 100%;
       min-height: calc(100vh - var(--nav-height));
       position: relative;
+    }
+
+    .main-content {
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      max-width: none;
+      padding: var(--space-6) var(--space-8);
     }
 
     /* Sidebar Styling */
@@ -1446,89 +1462,11 @@
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
               Mes Produits Récents
             </h2>
-            <button class="btn btn-ghost btn-sm" onclick="showProductsTab()">Gérer les 34 produits →</button>
+            <button class="btn btn-ghost btn-sm" id="recentProductsManageBtn" onclick="showProductsTab()">Gérer mes produits →</button>
           </div>
 
           <div class="products-grid-4" id="recentProductsGrid">
-            <!-- Product Card 1 -->
-            <div class="merchant-prod-card">
-              <div class="prod-card-thumb" style="background: linear-gradient(135deg, #1B4D1E 0%, #2D6B32 50%, #4A8C50 100%);">
-                <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path></svg>
-                <span class="stock-badge">18 en stock</span>
-              </div>
-              <div class="prod-card-body">
-                <div class="prod-card-cat">Savons Saponifiés</div>
-                <h3 class="prod-card-name">Savon Moringa & Karité Brut 150g</h3>
-                <div class="prod-card-meta">
-                  <span class="prod-card-price">3 500 XOF</span>
-                  <span style="font-size: 11px; color: var(--color-text-muted);">42 vendus</span>
-                </div>
-                <div class="prod-card-actions">
-                  <button class="btn-card-action" onclick="quickEditStock('Savon Moringa & Karité Brut', 18)">Stock</button>
-                  <button class="btn-card-action" onclick="showToast('Ouverture de la fiche produit en édition', 'success')">Modifier</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Product Card 2 -->
-            <div class="merchant-prod-card">
-              <div class="prod-card-thumb" style="background: linear-gradient(135deg, #C9896A 0%, #E2C67A 100%);">
-                <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-                <span class="stock-badge">7 en stock</span>
-              </div>
-              <div class="prod-card-body">
-                <div class="prod-card-cat">Huiles & Sérums</div>
-                <h3 class="prod-card-name">Sérum Éclat Baobab & Hibiscus 50ml</h3>
-                <div class="prod-card-meta">
-                  <span class="prod-card-price">8 500 XOF</span>
-                  <span style="font-size: 11px; color: var(--color-text-muted);">29 vendus</span>
-                </div>
-                <div class="prod-card-actions">
-                  <button class="btn-card-action" onclick="quickEditStock('Sérum Éclat Baobab & Hibiscus', 7)">Stock</button>
-                  <button class="btn-card-action" onclick="showToast('Ouverture de la fiche produit en édition', 'success')">Modifier</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Product Card 3 -->
-            <div class="merchant-prod-card">
-              <div class="prod-card-thumb" style="background: linear-gradient(135deg, #8B7355 0%, #EDE8DC 100%);">
-                <svg viewBox="0 0 24 24" fill="none" stroke="#1A1108" stroke-width="1.8"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>
-                <span class="stock-badge">24 en stock</span>
-              </div>
-              <div class="prod-card-body">
-                <div class="prod-card-cat">Beurres Végétaux</div>
-                <h3 class="prod-card-name">Beurre Pur de Cacao & Fleur d'Oranger</h3>
-                <div class="prod-card-meta">
-                  <span class="prod-card-price">4 500 XOF</span>
-                  <span style="font-size: 11px; color: var(--color-text-muted);">51 vendus</span>
-                </div>
-                <div class="prod-card-actions">
-                  <button class="btn-card-action" onclick="quickEditStock('Beurre Pur de Cacao', 24)">Stock</button>
-                  <button class="btn-card-action" onclick="showToast('Ouverture de la fiche produit en édition', 'success')">Modifier</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Product Card 4 -->
-            <div class="merchant-prod-card">
-              <div class="prod-card-thumb" style="background: linear-gradient(135deg, #E67E22 0%, #C9A84C 100%);">
-                <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                <span class="stock-badge low">Stock faible (2)</span>
-              </div>
-              <div class="prod-card-body">
-                <div class="prod-card-cat">Savons Saponifiés</div>
-                <h3 class="prod-card-name">Savon Douceur Miel & Curcuma 150g</h3>
-                <div class="prod-card-meta">
-                  <span class="prod-card-price">3 800 XOF</span>
-                  <span style="font-size: 11px; color: var(--color-text-muted);">38 vendus</span>
-                </div>
-                <div class="prod-card-actions">
-                  <button class="btn-card-action" onclick="quickEditStock('Savon Douceur Miel & Curcuma', 2)">Stock</button>
-                  <button class="btn-card-action" onclick="showToast('Ouverture de la fiche produit en édition', 'success')">Modifier</button>
-                </div>
-              </div>
-            </div>
+            <!-- Rendu dynamique par renderRecentMerchantProductsGrid() -->
           </div>
         </div>
 
@@ -1566,8 +1504,11 @@
           <select class="form-select" id="prodCatSelect" style="max-width: 220px;" onchange="filterMerchantProducts()">
             <option value="">Toutes les catégories</option>
             <option value="Savons">Savons Saponifiés</option>
+            <option value="Visage">Soins du Visage</option>
             <option value="Huiles">Huiles & Sérums</option>
-            <option value="Beurres">Beurres Végétaux</option>
+            <option value="Beurres">Beurres & Soins Corps</option>
+            <option value="Cheveux">Soins Capillaires</option>
+            <option value="Barbe">Barbe & Homme</option>
             <option value="Coffrets">Coffrets Cadeaux</option>
           </select>
         </div>
@@ -1581,50 +1522,11 @@
                 <th>Prix Unitaire</th>
                 <th>Stock</th>
                 <th>Statut</th>
+                <th>Mise à jour</th>
                 <th style="text-align: right;">Action</th>
               </tr>
             </thead>
-            <tbody>
-              <tr>
-                <td><strong>Savon Noir Purifiant au Moringa & Karité</strong></td>
-                <td>Savons</td>
-                <td>3 500 XOF</td>
-                <td><span class="tag tag-green">18 unités</span></td>
-                <td><span class="status status-delivered">En ligne</span></td>
-                <td style="text-align: right;"><button class="btn btn-ghost btn-sm" onclick="showToast('Produit mis à jour', 'success')">Modifier</button></td>
-              </tr>
-              <tr>
-                <td><strong>Sérum Éclat à l'Huile de Baobab & Hibiscus</strong></td>
-                <td>Huiles</td>
-                <td>8 500 XOF</td>
-                <td><span class="tag tag-green">7 unités</span></td>
-                <td><span class="status status-delivered">En ligne</span></td>
-                <td style="text-align: right;"><button class="btn btn-ghost btn-sm" onclick="showToast('Produit mis à jour', 'success')">Modifier</button></td>
-              </tr>
-              <tr>
-                <td><strong>Beurre Cacao & Fleur d'Oranger 200g</strong></td>
-                <td>Beurres</td>
-                <td>4 500 XOF</td>
-                <td><span class="tag tag-green">24 unités</span></td>
-                <td><span class="status status-delivered">En ligne</span></td>
-                <td style="text-align: right;"><button class="btn btn-ghost btn-sm" onclick="showToast('Produit mis à jour', 'success')">Modifier</button></td>
-              </tr>
-              <tr>
-                <td><strong>Savon Douceur Miel & Curcuma 150g</strong></td>
-                <td>Savons</td>
-                <td>3 800 XOF</td>
-                <td><span class="tag tag-rose" style="color: var(--color-warning);">2 unités</span></td>
-                <td><span class="status status-pending">Alerte stock</span></td>
-                <td style="text-align: right;"><button class="btn btn-ghost btn-sm" onclick="showToast('Produit mis à jour', 'success')">Modifier</button></td>
-              </tr>
-              <tr>
-                <td><strong>Huile Pure de Ricin Noir d'Abidjan 100ml</strong></td>
-                <td>Huiles</td>
-                <td>5 000 XOF</td>
-                <td><span class="tag tag-green">15 unités</span></td>
-                <td><span class="status status-delivered">En ligne</span></td>
-                <td style="text-align: right;"><button class="btn btn-ghost btn-sm" onclick="showToast('Produit mis à jour', 'success')">Modifier</button></td>
-              </tr>
+            <tbody id="merchantProductsTableBody">
             </tbody>
           </table>
         </div>
@@ -1896,11 +1798,13 @@
             <div class="form-group">
               <label class="form-label">Catégorie *</label>
               <select id="newProdCat" class="form-select" required>
-                <option value="Savons Saponifiés">Savons Saponifiés</option>
-                <option value="Huiles & Sérums">Huiles & Sérums</option>
-                <option value="Beurres Végétaux">Beurres Végétaux</option>
-                <option value="Soins du Visage">Soins du Visage</option>
-                <option value="Coffrets Cadeaux">Coffrets Cadeaux</option>
+                <option value="savons">Savons Saponifiés</option>
+                <option value="visage">Soins du Visage</option>
+                <option value="huiles">Huiles & Sérums</option>
+                <option value="corps">Beurres & Soins Corps</option>
+                <option value="cheveux">Soins Capillaires</option>
+                <option value="barbe">Soins Barbe & Homme</option>
+                <option value="coffrets">Coffrets Cadeaux</option>
               </select>
             </div>
             <div class="form-group">
@@ -2230,60 +2134,6 @@
       if (ordersPendingBadge) ordersPendingBadge.innerText = `${pendingCount} récentes`;
     }
 
-    // Modal Add Product
-    function openAddProductModal() {
-      document.getElementById('addProductModal').classList.add('active');
-    }
-
-    function closeAddProductModal() {
-      document.getElementById('addProductModal').classList.remove('active');
-    }
-
-    function handleCreateProduct(e) {
-      e.preventDefault();
-      const name = document.getElementById('newProdName').value;
-      const cat = document.getElementById('newProdCat').value;
-      const price = parseInt(document.getElementById('newProdPrice').value) || 3500;
-      const stock = parseInt(document.getElementById('newProdStock').value) || 10;
-
-      // Add to recent products grid dynamically
-      const grid = document.getElementById('recentProductsGrid');
-      if (grid) {
-        const card = document.createElement('div');
-        card.className = 'merchant-prod-card';
-        card.innerHTML = `
-          <div class="prod-card-thumb" style="background: linear-gradient(135deg, #1B4D1E 0%, #C9A84C 100%);">
-            <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8"><circle cx="12" cy="12" r="10"></circle><path d="M12 8v8M8 12h8"></path></svg>
-            <span class="stock-badge">${stock} en stock</span>
-          </div>
-          <div class="prod-card-body">
-            <div class="prod-card-cat">${cat}</div>
-            <h3 class="prod-card-name">${name}</h3>
-            <div class="prod-card-meta">
-              <span class="prod-card-price">${price.toLocaleString('fr-FR')} XOF</span>
-              <span style="font-size: 11px; color: var(--color-gold-dark);">Nouveau</span>
-            </div>
-            <div class="prod-card-actions">
-              <button class="btn-card-action" onclick="quickEditStock('${name}', ${stock})">Stock</button>
-              <button class="btn-card-action" onclick="showToast('Ouverture de la fiche produit', 'success')">Modifier</button>
-            </div>
-          </div>
-        `;
-        grid.prepend(card);
-      }
-
-      closeAddProductModal();
-      document.getElementById('addProductForm').reset();
-      showToast(`Le produit "${name}" a été ajouté avec succès !`, 'success');
-    }
-
-    function quickEditStock(name, current) {
-      const newStock = prompt(`Modifier le niveau de stock pour "${name}" :`, current);
-      if (newStock !== null) {
-        showToast(`Stock mis à jour : ${newStock} unités pour "${name}".`, 'success');
-      }
-    }
-
     // Modal Payout
     function openPayoutModal() {
       document.getElementById('payoutModal').classList.add('active');
@@ -2307,20 +2157,6 @@
       document.getElementById('sidebarBalanceAmount').innerText = `${availableBalance.toLocaleString('fr-FR')} XOF`;
       closePayoutModal();
       showToast(`Demande de retrait de ${amount.toLocaleString('fr-FR')} XOF via ${method} transmise avec succès !`, 'success');
-    }
-
-    // Filter products in table
-    function filterMerchantProducts() {
-      const q = document.getElementById('prodSearchInput').value.toLowerCase();
-      const cat = document.getElementById('prodCatSelect').value.toLowerCase();
-      const rows = document.querySelectorAll('#allMerchantProductsTable tbody tr');
-
-      rows.forEach(r => {
-        const text = r.innerText.toLowerCase();
-        const matchesQ = text.includes(q);
-        const matchesCat = !cat || text.includes(cat);
-        r.style.display = (matchesQ && matchesCat) ? '' : 'none';
-      });
     }
 
     // Responsive Mobile Drawer & Sidebar
@@ -2449,8 +2285,12 @@
 
       const greetP = document.querySelector('.dashboard-greeting p');
       if (greetP) {
-        const dateStr = document.getElementById('currentDateDisplay') ? document.getElementById('currentDateDisplay').textContent : 'Aujourd\'hui';
-        greetP.innerHTML = '<strong>' + m.name + '</strong> · ' + (m.category || 'Cosmétiques & Soins') + ' · ' + (m.commune || 'Abidjan') + ' · <span id="currentDateDisplay">' + dateStr + '</span>';
+        const todayLabel = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        const lastSyncRaw = (typeof AdminStore !== 'undefined' && AdminStore.getMerchantLastUpdated) ? AdminStore.getMerchantLastUpdated(m) : (m.updatedAt || '');
+        const lastSyncLabel = (typeof AdminStore !== 'undefined' && AdminStore.formatUpdateDate) ? AdminStore.formatUpdateDate(lastSyncRaw) : lastSyncRaw;
+        greetP.innerHTML = '<strong>' + m.name + '</strong> · ' + (m.category || 'Cosmétiques & Soins') + ' · ' + (m.commune || 'Abidjan') +
+          ' · <span id="currentDateDisplay">' + todayLabel + '</span>' +
+          (lastSyncLabel && lastSyncLabel !== '—' ? ' · <span style="color:var(--color-green);font-weight:600;">M.à.J. : ' + lastSyncLabel + '</span>' : '');
       }
     }
 
@@ -2744,11 +2584,52 @@
       showToast('Produit supprimé & catalogue synchronisé ✓', 'success');
     }
 
+    function renderRecentMerchantProductsGrid() {
+      const grid = document.getElementById('recentProductsGrid');
+      const manageBtn = document.getElementById('recentProductsManageBtn');
+      const products = getMerchantProducts();
+      if (manageBtn) {
+        manageBtn.textContent = 'Gérer les ' + products.length + ' produit' + (products.length > 1 ? 's' : '') + ' →';
+      }
+      if (!grid) return;
+      if (!products.length) {
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--color-text-muted);background:#fff;border-radius:12px;border:1px solid var(--color-border);">Aucun produit publié pour cette boutique. Cliquez sur "+ Ajouter un Produit".</div>';
+        return;
+      }
+      grid.innerHTML = products.slice(0, 4).map(p => {
+        const isIdb = String(p.image || '').startsWith('idb:');
+        const imgSrc = getMerchantImgSrc(p.image) || '../assets/icons/brand-logo.png';
+        const stock = Number(p.stock) || 0;
+        const safeId = String(p.id || '').replace(/'/g, "\'");
+        return '<div class="merchant-prod-card">' +
+          '<div class="prod-card-thumb" style="padding:0;position:relative;overflow:hidden;background:#faf7f2;">' +
+            '<img src="' + imgSrc + '" ' + (isIdb ? 'data-idb-src="' + p.image + '"' : '') + ' onerror="this.onerror=null;this.src=\'../assets/icons/brand-logo.png\'" alt="' + (p.name || '') + '" style="width:100%;height:100%;object-fit:cover;">' +
+            '<span class="stock-badge ' + (stock <= 5 ? 'low' : '') + '">' + (stock > 0 ? stock + ' en stock' : 'Rupture') + '</span>' +
+          '</div>' +
+          '<div class="prod-card-body">' +
+            '<div class="prod-card-cat">' + (p.categoryName || p.category || 'Soins') + '</div>' +
+            '<h3 class="prod-card-name">' + (p.name || '') + '</h3>' +
+            '<div class="prod-card-meta">' +
+              '<span class="prod-card-price">' + new Intl.NumberFormat('fr-FR').format(p.price || 0) + ' XOF</span>' +
+              '<span style="font-size:11px;color:var(--color-text-muted);">' + ((typeof AdminStore !== 'undefined' && AdminStore.formatUpdateDate) ? AdminStore.formatUpdateDate(p.updatedAt || '') : '') + '</span>' +
+            '</div>' +
+            '<div class="prod-card-actions">' +
+              '<button class="btn-card-action" onclick="openEditProductModal(\'' + safeId + '\')">Modifier</button>' +
+              '<a href="../produit.html?id=' + encodeURIComponent(p.id) + '" target="_blank" class="btn-card-action" style="text-align:center;text-decoration:none;">Voir</a>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+      resolveIdbElementImages(grid);
+    }
+
     function renderMerchantProducts() {
+      renderRecentMerchantProductsGrid();
       const tbody = document.getElementById('merchantProductsTableBody');
       const titleEl = document.getElementById('merchantProductsTitle');
       if (!tbody) return;
 
+      const m = _activeMerchant || getActiveMerchant();
       const searchQ = (document.getElementById('prodSearchInput') ? document.getElementById('prodSearchInput').value : '').toLowerCase().trim();
       const catFilter = (document.getElementById('prodCatSelect') ? document.getElementById('prodCatSelect').value : '').toLowerCase();
 
@@ -2771,7 +2652,7 @@
       if (titleEl) titleEl.textContent = 'Mes Produits (' + products.length + ')';
 
       if (products.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--color-text-muted);">Aucun produit pour cette sélection. Cliquez sur "+ Nouveau Produit" pour publier vos articles.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:32px;color:var(--color-text-muted);">Aucun produit pour cette sélection. Cliquez sur "+ Nouveau Produit" pour publier vos articles.</td></tr>';
         return;
       }
 
@@ -2782,6 +2663,8 @@
         const stockClass = stock > 10 ? 'status status-delivered' : (stock > 0 ? 'status status-pending' : 'status status-cancelled');
         const stockLabel = stock > 10 ? 'En stock (' + stock + ')' : (stock > 0 ? 'Stock bas (' + stock + ')' : 'Rupture');
         const safeName = String(p.name || '').replace(/'/g, "\'");
+        const dateVal = p.updatedAt || (m && m.updatedAt) || (m && m.joinedDate) || '';
+        const dateLabel = (typeof AdminStore !== 'undefined' && AdminStore.formatUpdateDate) ? AdminStore.formatUpdateDate(dateVal) : (dateVal || '—');
 
         return '<tr>' +
           '<td><div style="display:flex;align-items:center;gap:10px;">' +
@@ -2793,11 +2676,12 @@
             '<div style="font-size:11px;color:var(--color-text-muted);">' + (p.weight || '200 g') + '</div>' +
           '</div></div></td>' +
           '<td>' + (p.categoryName || p.category || '') + '</td>' +
-          '<td><strong style="color:var(--color-forest);">' + new Intl.NumberFormat('fr-FR').format(p.price) + ' XOF</strong></td>' +
+          '<td style="white-space:nowrap;"><strong style="color:var(--color-forest);">' + new Intl.NumberFormat('fr-FR').format(p.price) + ' XOF</strong></td>' +
           '<td><span class="' + stockClass + '">' + stockLabel + '</span></td>' +
           '<td><span class="status status-delivered">En ligne</span></td>' +
+          '<td style="white-space:nowrap;font-size:12px;color:var(--color-text-muted);">' + dateLabel + '</td>' +
           '<td style="text-align:right;">' +
-            '<div style="display:flex;gap:6px;justify-content:flex-end;">' +
+            '<div style="display:flex;gap:6px;justify-content:flex-end;white-space:nowrap;">' +
               '<button class="btn btn-ghost btn-sm" title="Modifier le produit" onclick="openEditProductModal(\'' + p.id + '\')">✏️ Modifier</button>' +
               '<a href="../produit.html?id=' + encodeURIComponent(p.id) + '" target="_blank" class="btn btn-ghost btn-sm" title="Voir la fiche client">👁️</a>' +
               '<button class="btn btn-ghost btn-sm" title="Supprimer" style="color:#c0392b;" onclick="deleteMerchantProduct(\'' + p.id + '\',\'' + safeName + '\')">🗑️</button>' +
@@ -2809,7 +2693,7 @@
       resolveIdbElementImages(tbody);
     }
 
-    function filterMerchantProducts() { renderMerchantProducts(); }
+        function filterMerchantProducts() { renderMerchantProducts(); }
 
     /* ── Product Add & Edit Modal Logic ── */
     let _editingProductId = null;
@@ -2924,6 +2808,10 @@
         showToast('Produit "' + nameVal + '" modifié & synchronisé ✓', 'success');
       } else {
         ProductStore.add(productPayload);
+        const sInp = document.getElementById('prodSearchInput');
+        const cSel = document.getElementById('prodCatSelect');
+        if (sInp) sInp.value = '';
+        if (cSel) cSel.value = '';
         showToast('Produit "' + nameVal + '" publié sur la marketplace ✓', 'success');
       }
 

@@ -19,8 +19,16 @@
       background-color: var(--color-bg);
     }
 
+    #adminNavbar .container {
+      max-width: 100%;
+      width: 100%;
+      padding: 0 var(--space-6);
+    }
+
     .app-layout {
       display: flex;
+      width: 100%;
+      max-width: 100%;
       min-height: calc(100vh - var(--nav-height));
       position: relative;
     }
@@ -183,9 +191,11 @@
     /* Main Content */
     .main-content {
       flex: 1;
-      padding: var(--space-8) var(--space-10);
+      min-width: 0;
+      width: 100%;
+      max-width: none;
+      padding: var(--space-6) var(--space-8);
       overflow-y: auto;
-      max-width: 1400px;
     }
 
     .admin-main-header {
@@ -330,17 +340,37 @@
       font-size: 11px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
-      padding: 12px 16px;
+      letter-spacing: 0.05em;
+      padding: 12px 12px;
       border-bottom: 1px solid var(--color-border);
       white-space: nowrap;
     }
 
     .admin-table td {
-      padding: 14px 16px;
+      padding: 12px 12px;
       border-bottom: 1px solid var(--color-border);
       vertical-align: middle;
       color: var(--color-text);
+    }
+
+    .admin-table td strong,
+    .admin-table .status-badge {
+      white-space: nowrap;
+    }
+
+    .admin-code-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: monospace;
+      font-weight: 700;
+      background: rgba(201,168,76,0.15);
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px dashed var(--color-gold);
+      color: var(--color-gold);
+      cursor: pointer;
+      white-space: nowrap;
     }
 
     .admin-table tr:hover td {
@@ -845,7 +875,7 @@
             <div class="stat-admin-sub orange">Dossiers à agréer</div>
           </div>
           <div class="stat-card-admin">
-            <div class="stat-admin-label"><span>Produits Actifs</span><span>🌐 ¿</span></div>
+            <div class="stat-admin-label"><span>Produits Actifs</span><span>🌿</span></div>
             <div class="stat-admin-value" id="statOverviewProds">15</div>
             <div class="stat-admin-sub green">Savonnerie & Soins</div>
           </div>
@@ -962,6 +992,7 @@
                   <th>Catégorie</th>
                   <th>Prix (XOF)</th>
                   <th>Stock & Statut</th>
+                  <th>Mise à jour</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -1021,6 +1052,7 @@
                   <th>Localisation</th>
                   <th>Volume Ventes</th>
                   <th>Commission</th>
+                  <th>Dernière M.à.J.</th>
                   <th>Statut</th>
                   <th>Actions</th>
                 </tr>
@@ -1160,7 +1192,7 @@
 
         <div class="admin-card">
           <div class="admin-card-header">
-            <h2 class="admin-card-title">🌐 Ÿ Codes Promo & Tracking Affiliation</h2>
+            <h2 class="admin-card-title">🎟️ Codes Promo & Tracking Affiliation</h2>
           </div>
           <div class="table-container">
             <table class="admin-table">
@@ -1319,7 +1351,7 @@
 
         <div class="admin-card" style="margin-top:var(--space-6);">
           <div class="admin-card-header">
-            <h2 class="admin-card-title">?? Campagnes & Médias Actifs</h2>
+            <h2 class="admin-card-title">📣 Campagnes & Médias Actifs</h2>
           </div>
           <div id="promotionsGridContainer" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--space-6);padding:var(--space-4);">
             <!-- Dynamic promotions cards -->
@@ -1335,8 +1367,8 @@
             <p>Membres inscrits au Cercle Beauté pour les nouveautés, offres privilèges et futurs développements.</p>
           </div>
           <div style="display:flex;gap:var(--space-3);">
-            <button class="btn btn-outline btn-sm" onclick="copyAllSubscriberEmails()">?? Copier tous les emails</button>
-            <button class="btn btn-primary btn-sm" onclick="exportSubscribersCSV()">?? Exporter CSV</button>
+            <button class="btn btn-outline btn-sm" onclick="copyAllSubscriberEmails()">📋 Copier tous les emails</button>
+            <button class="btn btn-primary btn-sm" onclick="exportSubscribersCSV()">📥 Exporter CSV</button>
           </div>
         </div>
 
@@ -1365,7 +1397,7 @@
 
         <div class="admin-card" style="margin-top:var(--space-6);">
           <div class="admin-card-header">
-            <h2 class="admin-card-title">?? Répertoire des Inscrits</h2>
+            <h2 class="admin-card-title">👥 Répertoire des Inscrits</h2>
             <input type="text" id="subSearchInput" class="form-input" placeholder="Filtrer par nom, email ou intérêt..." style="max-width:300px;" oninput="renderAdminSubscribers()">
           </div>
           <div class="table-container">
@@ -2108,11 +2140,18 @@
       if (!body) return;
 
       if (filtered.length === 0) {
-        body.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:32px;color:var(--color-text-muted);">Aucun produit trouvé dans cette sélection.</td></tr>`;
+        body.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:32px;color:var(--color-text-muted);">Aucun produit trouvé dans cette sélection.</td></tr>`;
         return;
       }
 
-      body.innerHTML = filtered.map(p => `
+      body.innerHTML = filtered.map(p => {
+        const linkedDate = p.updatedAt || (typeof AdminStore !== 'undefined' && AdminStore.getMerchantLastUpdated
+          ? AdminStore.getMerchantLastUpdated(p.merchantId || p.merchant || p.brand)
+          : '');
+        const dateLabel = (typeof AdminStore !== 'undefined' && AdminStore.formatUpdateDate)
+          ? AdminStore.formatUpdateDate(linkedDate)
+          : (linkedDate || '—');
+        return `
         <tr>
           <td>
             <div style="width:48px;height:48px;border-radius:8px;overflow:hidden;background:#faf7f2;border:1px solid rgba(201,168,76,0.3);display:flex;align-items:center;justify-content:center;">
@@ -2120,28 +2159,30 @@
             </div>
           </td>
           <td>
-            <strong style="color:var(--color-black);">${p.name}</strong>
+            <strong style="color:var(--color-black);white-space:normal;">${p.name}</strong>
             <div style="font-size:11px;color:var(--color-text-muted);">${p.weight || '200 g'}</div>
           </td>
           <td>
-            <span style="font-weight:600;color:var(--color-forest);">${p.brand}</span>
+            <span style="font-weight:600;color:var(--color-forest);">${p.brand || ''}</span>
             <div style="font-size:11px;color:var(--color-text-muted);">${p.merchant || 'ETS Marie Andrea'}</div>
           </td>
           <td>${p.categoryName || p.category}</td>
-          <td><strong style="color:var(--color-green);">${new Intl.NumberFormat('fr-FR').format(p.price)} XOF</strong></td>
+          <td style="white-space:nowrap;"><strong style="color:var(--color-green);">${new Intl.NumberFormat('fr-FR').format(p.price)} XOF</strong></td>
           <td>
             <span class="status-badge ${p.stock > 10 ? 'in_stock' : (p.stock > 0 ? 'low_stock' : 'out_of_stock')}">
               ${p.stock > 0 ? p.stock + ' en stock' : 'Rupture'}
             </span>
           </td>
+          <td style="white-space:nowrap;font-size:12px;color:var(--color-text-muted);">${dateLabel}</td>
           <td>
-            <div style="display:flex;gap:6px;">
+            <div style="display:flex;gap:6px;white-space:nowrap;">
               <button class="btn-action" title="Modifier le produit & sa photo" onclick="editProduct('${p.id}')">✏️</button>
               <button class="btn-action btn-action-danger" title="Supprimer ce produit" onclick="deleteProduct('${p.id}')">🗑️</button>
             </div>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
 
     function filterAdminProducts() {
@@ -2159,18 +2200,26 @@
 
     function populateProductMerchantSelector(selectedMerchantIdOrName) {
       const sel = document.getElementById('prodInputMerchant');
-      if (!sel || typeof AdminStore === 'undefined') return;
-      const merchants = AdminStore.getMerchants();
+      if (!sel) return;
+      const merchants = (typeof AdminStore !== 'undefined' && AdminStore.getMerchants) ? AdminStore.getMerchants() : [];
+      if (!merchants.length) {
+        sel.innerHTML = '<option value="ets-marie-andrea" data-name="ETS Marie Andrea">ETS Marie Andrea</option>';
+        sel.value = 'ets-marie-andrea';
+        return;
+      }
       sel.innerHTML = merchants.map(m => {
-        const val = m.slug || m.id.replace(/^merch-/, '');
-        return `<option value="${val}" data-name="${m.name.replace(/"/g, '&quot;')}">${m.name}${m.status === 'suspended' ? ' (Suspendu)' : ''}</option>`;
+        const val = m.slug || String(m.id || '').replace(/^merch-/, '');
+        return `<option value="${val}" data-name="${(m.name || '').replace(/"/g, '&quot;')}">${m.name}${m.status === 'suspended' ? ' (Suspendu)' : ''}</option>`;
       }).join('');
 
-      if (selectedMerchantIdOrName) {
+      if (selectedMerchantIdOrName && typeof AdminStore !== 'undefined') {
         const matched = AdminStore.getMerchantById(selectedMerchantIdOrName);
         if (matched) {
-          sel.value = matched.slug || matched.id.replace(/^merch-/, '');
+          sel.value = matched.slug || String(matched.id || '').replace(/^merch-/, '');
         }
+      }
+      if (!sel.value && sel.options.length > 0) {
+        sel.selectedIndex = 0;
       }
     }
 
@@ -2195,7 +2244,10 @@
       document.getElementById('productForm').reset();
       document.getElementById('editProdId').value = '';
       populateProductMerchantSelector('ets-marie-andrea');
-      document.getElementById('prodInputBrand').value = 'AMABELLEPEAU';
+      syncBrandFromMerchantSelector();
+      if (!document.getElementById('prodInputBrand').value) {
+        document.getElementById('prodInputBrand').value = 'AMABELLEPEAU';
+      }
       removeProductUploadedImage();
       uploadedProductGallery = [];
       renderProductGalleryThumbs();
@@ -2371,63 +2423,81 @@
 
     function handleProductFormSubmit(e) {
       e.preventDefault();
-      const editId = document.getElementById('editProdId').value;
-      const currentP = editId ? ProductStore.getById(editId) : null;
-
-      // Priority: 1) newly uploaded base64, 2) selected catalog preset, 3) existing product image
-      const presetVal = document.getElementById('prodInputImage').value;
-      const chosenImage = uploadedProductImageBase64 
-        || (presetVal ? presetVal : null)
-        || (currentP ? currentP.image : 'assets/images/products/1.png');
-
-      const brandVal = document.getElementById('prodInputBrand').value.trim() || 'AMABELLEPEAU';
-      const merchSelect = document.getElementById('prodInputMerchant');
-      const merchSlug = merchSelect && merchSelect.value ? merchSelect.value : 'ets-marie-andrea';
-      const merchObj = (typeof AdminStore !== 'undefined') ? AdminStore.getMerchantById(merchSlug) : null;
-      const merchName = merchObj ? merchObj.name : (merchSelect?.selectedOptions?.[0]?.getAttribute('data-name') || 'ETS Marie Andrea');
-
-      const catSelect = document.getElementById('prodInputCategory');
-      const catVal = catSelect.value;
-      const catName = catSelect.selectedOptions && catSelect.selectedOptions[0] ? catSelect.selectedOptions[0].text : 'Savons Saponifiés à Froid';
-
-      const data = {
-        name: document.getElementById('prodInputName').value.trim(),
-        brand: brandVal,
-        merchant: merchName,
-        merchantId: merchObj ? (merchObj.slug || merchObj.id.replace(/^merch-/, '')) : merchSlug,
-        category: catVal,
-        categoryName: catName,
-        price: Number(document.getElementById('prodInputPrice').value) || 3000,
-        stock: Number(document.getElementById('prodInputStock').value) || 50,
-        weight: document.getElementById('prodInputWeight').value.trim() || '200 g',
-        image: chosenImage,
-        images: uploadedProductGallery.length > 0 ? uploadedProductGallery : [chosenImage],
-        fallbackImage: chosenImage.startsWith('data:') ? 'assets/images/products/1.png' : chosenImage,
-        composition: document.getElementById('prodInputComposition').value.trim(),
-        vertus: document.getElementById('prodInputVertus').value.trim(),
-        description: (currentP && currentP.description) ? currentP.description : document.getElementById('prodInputVertus').value.trim(),
-        shortDesc: document.getElementById('prodInputVertus').value.trim() || (currentP ? currentP.shortDesc : ''),
-        status: 'in_stock',
-        _customized: true
-      };
-
-      if (editId) {
-        if (chosenImage.startsWith('data:') && typeof ABPStorage !== 'undefined') {
-          ABPStorage.setImage('prod_img_' + editId, chosenImage);
+      try {
+        const editId = document.getElementById('editProdId').value;
+        const currentP = editId ? ProductStore.getById(editId) : null;
+        const prodName = document.getElementById('prodInputName').value.trim();
+        if (!prodName) {
+          showAdminToast('Veuillez saisir la désignation du produit.', false);
+          return;
         }
-        ProductStore.update(editId, data);
-        showAdminToast('Produit mis à jour avec succès ✓');
-      } else {
-        const newP = ProductStore.add(data);
-        if (chosenImage.startsWith('data:') && typeof ABPStorage !== 'undefined' && newP && newP.id) {
-          ABPStorage.setImage('prod_img_' + newP.id, chosenImage);
+
+        // Priority: 1) newly uploaded base64, 2) selected catalog preset, 3) existing product image
+        const presetVal = document.getElementById('prodInputImage').value;
+        const chosenImage = uploadedProductImageBase64
+          || (presetVal ? presetVal : null)
+          || (currentP ? currentP.image : 'assets/images/products/1.png');
+
+        const brandVal = document.getElementById('prodInputBrand').value.trim() || 'AMABELLEPEAU';
+        const merchSelect = document.getElementById('prodInputMerchant');
+        const merchSlug = merchSelect && merchSelect.value ? merchSelect.value : 'ets-marie-andrea';
+        const merchObj = (typeof AdminStore !== 'undefined') ? AdminStore.getMerchantById(merchSlug) : null;
+        const merchName = merchObj ? merchObj.name : (merchSelect?.selectedOptions?.[0]?.getAttribute('data-name') || 'ETS Marie Andrea');
+
+        const catSelect = document.getElementById('prodInputCategory');
+        const catVal = catSelect.value || 'savons';
+        const catName = catSelect.selectedOptions && catSelect.selectedOptions[0] ? catSelect.selectedOptions[0].text : 'Savons Saponifiés à Froid';
+        const nowIso = new Date().toISOString();
+
+        const data = {
+          name: prodName,
+          brand: brandVal,
+          merchant: merchName,
+          merchantId: merchObj ? (merchObj.slug || String(merchObj.id || '').replace(/^merch-/, '')) : merchSlug,
+          category: catVal,
+          categoryName: catName,
+          price: Number(document.getElementById('prodInputPrice').value) || 3000,
+          stock: Math.max(0, Number(document.getElementById('prodInputStock').value ?? 50)),
+          weight: document.getElementById('prodInputWeight').value.trim() || '200 g',
+          image: chosenImage,
+          images: uploadedProductGallery.length > 0 ? uploadedProductGallery : [chosenImage],
+          fallbackImage: String(chosenImage).startsWith('data:') ? 'assets/images/products/1.png' : chosenImage,
+          composition: document.getElementById('prodInputComposition').value.trim(),
+          vertus: document.getElementById('prodInputVertus').value.trim(),
+          description: (currentP && currentP.description) ? currentP.description : document.getElementById('prodInputVertus').value.trim(),
+          shortDesc: document.getElementById('prodInputVertus').value.trim() || (currentP ? currentP.shortDesc : ''),
+          status: 'in_stock',
+          updatedAt: nowIso,
+          _customized: true
+        };
+
+        if (editId) {
+          if (String(chosenImage).startsWith('data:') && typeof ABPStorage !== 'undefined') {
+            ABPStorage.setImage('prod_img_' + editId, chosenImage);
+          }
+          ProductStore.update(editId, data);
+          showAdminToast('Produit mis à jour & synchronisé ✓');
+        } else {
+          const newP = ProductStore.add(data);
+          if (String(chosenImage).startsWith('data:') && typeof ABPStorage !== 'undefined' && newP && newP.id) {
+            ABPStorage.setImage('prod_img_' + newP.id, chosenImage);
+          }
+          // Reset filters so newly added product appears immediately at the top of the table
+          const searchEl = document.getElementById('prodSearchInput');
+          const catFilterEl = document.getElementById('prodCategoryFilter');
+          if (searchEl) searchEl.value = '';
+          if (catFilterEl) catFilterEl.value = 'all';
+          showAdminToast('Nouveau produit ajouté au catalogue ✓');
         }
-        showAdminToast('Nouveau produit ajouté au catalogue ✓');
+
+        closeProductModal();
+        renderAdminProducts();
+        renderAdminMerchants();
+        renderOverview();
+      } catch (err) {
+        console.error('handleProductFormSubmit error:', err);
+        showAdminToast('Erreur lors de l\'enregistrement du produit : ' + (err.message || err), false);
       }
-
-      closeProductModal();
-      renderAdminProducts();
-      renderOverview();
     }
 
     function deleteProduct(id) {
@@ -2504,7 +2574,7 @@
             <td>${m.commune || 'Abidjan'}</td>
             <td>${m.phone || '—'}</td>
             <td><strong style="color:var(--color-gold);">${m.waveNumber || m.phone || '—'}</strong></td>
-            <td>${m.joinedDate || 'Aujourd’hui'}</td>
+            <td style="white-space:nowrap;">${AdminStore.formatUpdateDate(m.updatedAt || m.joinedDate)}</td>
             <td>
               <div style="display:flex;gap:6px;">
                 <button class="btn-action btn-action-primary" onclick="approveMerchant('${m.id}')">✓ Agréer</button>
@@ -2517,7 +2587,7 @@
 
       const activeBody = document.getElementById('activeMerchantsTableBody');
       if (listed.length === 0) {
-        activeBody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--color-text-muted);padding:24px;">Aucun marchand enregistré. Cliquez sur "+ Nouveau Marchand" pour en ajouter.</td></tr>`;
+        activeBody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:var(--color-text-muted);padding:24px;">Aucun marchand enregistré. Cliquez sur "+ Nouveau Marchand" pour en ajouter.</td></tr>`;
         return;
       }
 
@@ -2525,6 +2595,7 @@
         const prodCount = AdminStore.getMerchantProductCount(m);
         const isSuspended = m.status === 'suspended';
         const slugUrl = m.slug || (m.id || '').replace(/^merch-/, '');
+        const lastUpdatedLabel = AdminStore.formatUpdateDate(AdminStore.getMerchantLastUpdated(m));
         return `
           <tr style="${isSuspended ? 'opacity:0.65;background:rgba(231,76,60,0.03);' : ''}">
             <td>
@@ -2540,10 +2611,11 @@
             </td>
             <td>${m.owner || '—'}</td>
             <td>${m.category || 'Cosmétiques & Soins'}</td>
-            <td><strong>${prodCount}</strong> produit${prodCount > 1 ? 's' : ''}</td>
+            <td style="white-space:nowrap;"><strong>${prodCount}</strong> produit${prodCount > 1 ? 's' : ''}</td>
             <td>${m.commune || 'Abidjan'}</td>
-            <td><strong>${new Intl.NumberFormat('fr-FR').format(m.salesVolume || 0)} XOF</strong></td>
+            <td style="white-space:nowrap;"><strong>${new Intl.NumberFormat('fr-FR').format(m.salesVolume || 0)} XOF</strong></td>
             <td><span class="status-badge approved">${m.commissionRate || 15}% plateforme</span></td>
+            <td style="white-space:nowrap;font-size:12px;color:var(--color-text-muted);">${lastUpdatedLabel}</td>
             <td><span class="status-badge ${isSuspended ? 'pending' : 'approved'}">${isSuspended ? 'Suspendu' : 'Actif'}</span></td>
             <td>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -3060,13 +3132,13 @@
         return `
           <tr>
             <td>
-              <span style="font-family:monospace;font-weight:700;background:rgba(201,168,76,0.15);padding:4px 8px;border-radius:4px;border:1px dashed var(--color-gold);color:var(--color-gold);cursor:pointer;" title="Cliquer pour copier" onclick="navigator.clipboard.writeText('${inf.code}');showAdminToast('Code ${inf.code} copié !');">
-                ${inf.code} 📋
+              <span class="admin-code-pill" title="Cliquer pour copier" onclick="navigator.clipboard.writeText('${inf.code}');showAdminToast('Code ${inf.code} copié !');">
+                <span>${inf.code}</span><span>📋</span>
               </span>
             </td>
             <td>
               <strong>${inf.name}</strong><br>
-              <span style="font-size:11px;color:var(--color-forest);">${roleIcon} ${inf.roleLabel || 'Partenaire'}</span>
+              <span style="font-size:11px;color:var(--color-forest);white-space:nowrap;">${roleIcon} ${inf.roleLabel || 'Partenaire'}</span>
             </td>
             <td>
               <span style="color:var(--color-forest);font-size:12px;">${inf.handle || '@abidjan'}</span><br>
@@ -3074,13 +3146,13 @@
             </td>
             <td><span class="status-badge approved">-${inf.discountPercent != null ? inf.discountPercent : 5}%</span></td>
             <td><span class="status-badge approved">${inf.rate || inf.commissionPercent || 15}%</span></td>
-            <td><strong>${inf.salesCount || inf.usesCount || 0}</strong> utilisations</td>
-            <td><strong>${new Intl.NumberFormat('fr-FR').format(inf.salesVolume || inf.salesGenerated || 0)} XOF</strong></td>
-            <td style="color:var(--color-gold);font-weight:700;">${new Intl.NumberFormat('fr-FR').format(inf.commissionDue || inf.commissionEarned || 0)} XOF</td>
-            <td style="color:${(inf.pendingBalance || 0) > 0 ? '#E74C3C' : '#27AE60'};font-weight:700;">${new Intl.NumberFormat('fr-FR').format(inf.pendingBalance || 0)} XOF</td>
+            <td style="white-space:nowrap;"><strong>${inf.salesCount || inf.usesCount || 0}</strong> util.</td>
+            <td style="white-space:nowrap;"><strong>${new Intl.NumberFormat('fr-FR').format(inf.salesVolume || inf.salesGenerated || 0)} XOF</strong></td>
+            <td style="color:var(--color-gold);font-weight:700;white-space:nowrap;">${new Intl.NumberFormat('fr-FR').format(inf.commissionDue || inf.commissionEarned || 0)} XOF</td>
+            <td style="color:${(inf.pendingBalance || 0) > 0 ? '#E74C3C' : '#27AE60'};font-weight:700;white-space:nowrap;">${new Intl.NumberFormat('fr-FR').format(inf.pendingBalance || 0)} XOF</td>
             <td><span class="status-badge ${stColor}">${inf.status || 'active'}</span></td>
             <td>
-              <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <div style="display:flex;gap:4px;white-space:nowrap;">
                 <button class="btn-action" onclick="openPartnerReportModal('${inf.id}')" title="Rapport Vendeur">📊</button>
                 <button class="btn-action btn-action-primary" onclick="openPayoutModal('${inf.id}', '${inf.name.replace(/'/g, "\'")}', ${inf.pendingBalance || 0}, '${inf.code}')">💳 Verser</button>
                 <button class="btn-action" onclick="openEditPartnerModal('${inf.id}')" title="Modifier">✏️</button>
@@ -3395,7 +3467,7 @@
     window.addEventListener('abp_orders_updated', () => { renderAdminOrders(); renderAdminMerchants(); renderOverview(); });
     window.addEventListener('abp_promotions_updated', () => renderAdminPromotions());
     window.addEventListener('abp_products_updated', () => { renderAdminProducts(); renderAdminMerchants(); });
-    window.addEventListener('abp_merchants_updated', () => renderAdminMerchants());
+    window.addEventListener('abp_merchants_updated', () => { renderAdminMerchants(); renderAdminProducts(); renderOverview(); });
 
     window.addEventListener('hashchange', () => {
       const hash = window.location.hash.replace('#', '');

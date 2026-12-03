@@ -37,6 +37,7 @@
   <style>
     .product-page { padding: var(--space-8) 0 var(--space-16); }
     .product-layout { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-10); align-items: start; }
+    .product-layout > *, .product-info, .gallery { min-width: 0; max-width: 100%; box-sizing: border-box; }
     
     /* Gallery */
     .gallery { position: sticky; top: calc(var(--nav-height) + var(--space-4)); }
@@ -235,7 +236,13 @@
 
     @media (max-width: 900px) {
       .product-page {
-        padding: 10px 0 32px !important;
+        padding: 10px 0 88px !important;
+      }
+      .product-title, .vertus-card, .product-desc, .product-price-box, .preorder-callout-card {
+        max-width: 100% !important;
+        overflow-wrap: break-word !important;
+        word-break: break-word !important;
+        box-sizing: border-box !important;
       }
       .product-layout {
         grid-template-columns: 1fr !important;
@@ -308,7 +315,8 @@
       /* Touch Add-to-Cart & Quantity */
       .add-section {
         gap: 8px !important;
-        margin-bottom: 14px !important;
+        margin-bottom: 12px !important;
+        flex-wrap: wrap !important;
       }
       .qty-control {
         border-radius: 10px !important;
@@ -325,11 +333,19 @@
         font-size: 14px !important;
       }
       .add-section .btn-primary {
-        flex: 1 !important;
-        padding: 10px 14px !important;
-        font-size: 13px !important;
+        flex: 1 1 200px !important;
+        min-width: 0 !important;
+        padding: 10px 12px !important;
+        font-size: 12.5px !important;
+        line-height: 1.25 !important;
         min-height: 42px !important;
+        white-space: normal !important;
+        text-align: center !important;
         justify-content: center !important;
+      }
+      .secondary-actions-row .btn {
+        min-width: 0 !important;
+        flex: 1 1 100% !important;
       }
 
       /* Compact Features & Tabs */
@@ -470,7 +486,7 @@
           </button>
         </div>
 
-        <div style="display:flex;gap:var(--space-3);margin-bottom:var(--space-6);flex-wrap:wrap;">
+        <div class="secondary-actions-row" style="display:flex;gap:var(--space-3);margin-bottom:var(--space-6);flex-wrap:wrap;">
           <button type="button" class="btn btn-ghost" style="flex:1;min-width:180px;" onclick="toggleWishlist(this)">❤️ Favoris</button>
           <a id="whatsappOrderBtn" href="https://wa.me/2250799108108" target="_blank" class="btn btn-ghost" style="flex:1;min-width:220px;">💬 Commander via WhatsApp</a>
         </div>

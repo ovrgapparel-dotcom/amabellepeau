@@ -126,6 +126,15 @@
       gap: var(--space-8);
       align-items: start;
     }
+    .checkout-grid > *,
+    .checkout-main-panel,
+    .checkout-sidebar,
+    .stepper-progress-wrap,
+    .recap-box {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
 
     .checkout-main-panel {
       background: var(--color-surface);
@@ -750,8 +759,31 @@
         left: 20px;
         right: 20px;
       }
+      .checkout-page {
+        padding: var(--space-4) 0 84px;
+      }
+      .stepper-progress-wrap {
+        padding: var(--space-4) var(--space-2);
+        margin-bottom: var(--space-5);
+      }
+      .step-item {
+        flex: 1;
+        min-width: 0;
+      }
       .step-label {
-        font-size: 10px;
+        font-size: 9.5px;
+        white-space: normal;
+        text-align: center;
+        line-height: 1.2;
+        word-break: break-word;
+      }
+      .recap-box {
+        flex-direction: column;
+        padding: var(--space-3);
+      }
+      #step3 a.btn {
+        min-width: 0 !important;
+        width: 100%;
       }
       .form-row {
         grid-template-columns: 1fr;

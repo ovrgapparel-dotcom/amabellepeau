@@ -1374,16 +1374,40 @@ const ProductStore = {
         } catch(e) {}
       }
 
-      // Extract products from cloud
+      // Extract products from cloud and merge cleanly without wiping locally created or newer products
       const cloudProducts = records.filter(r => r.id !== '_deleted_products' && r.data).map(r => r.data);
       if (cloudProducts.length > 0) {
-        // Update local storage
-        this.save(cloudProducts, true);
+        const deletedNow = this.getDeletedIds();
+        const localProducts = this.getAll();
+        const mergedMap = new Map();
+
+        localProducts.forEach(lp => {
+          if (lp && lp.id && !deletedNow.includes(String(lp.id))) {
+            mergedMap.set(String(lp.id), lp);
+          }
+        });
+
+        cloudProducts.forEach(cp => {
+          if (!cp || !cp.id || deletedNow.includes(String(cp.id))) return;
+          const key = String(cp.id);
+          const localP = mergedMap.get(key);
+          if (!localP) {
+            mergedMap.set(key, cp);
+          } else {
+            const ct = cp.updatedAt ? Date.parse(cp.updatedAt) : 0;
+            const lt = localP.updatedAt ? Date.parse(localP.updatedAt) : 0;
+            if ((!isNaN(ct) && (isNaN(lt) || ct > lt)) || (!localP._customized && cp._customized)) {
+              mergedMap.set(key, cp);
+            }
+          }
+        });
+
+        const mergedList = Array.from(mergedMap.values());
+        this.save(mergedList);
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('abp_products_updated', { detail: cloudProducts }));
-          window.dispatchEvent(new CustomEvent('abp_cloud_sync_success', { detail: { count: cloudProducts.length } }));
+          window.dispatchEvent(new CustomEvent('abp_cloud_sync_success', { detail: { count: mergedList.length } }));
         }
-        console.log(`[CloudSync] Synchronisé avec succès: ${cloudProducts.length} produits reçus du Cloud.`);
+        console.log(`[CloudSync] Synchronisé (fusion): ${cloudProducts.length} cloud / ${mergedList.length} total.`);
       }
     } catch(err) {
       console.warn('[CloudSync] Erreur lors de la synchronisation:', err);
@@ -1658,10 +1682,24 @@ const ProductStore = {
     }
   },
 
+  _touchMerchantTimestamp: function(product, nowIso) {
+    if (!product || typeof AdminStore === 'undefined' || typeof AdminStore.touchMerchantUpdatedAt !== 'function') return;
+    try {
+      const targetRef = product.merchantId || product.merchant || product.brand;
+      if (targetRef) {
+        AdminStore.touchMerchantUpdatedAt(targetRef, nowIso || new Date().toISOString());
+      }
+    } catch(e) {}
+  },
+
   add: function(product) {
+    const nowIso = new Date().toISOString();
     if (!product.id) {
-      product.id = 'prod-' + Date.now();
+      product.id = 'prod-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5);
     }
+    product.createdAt = product.createdAt || nowIso;
+    product.updatedAt = product.updatedAt || nowIso;
+
     // If this ID was previously deleted, un-delete it
     try {
       const deleted = this.getDeletedIds().filter(d => d !== String(product.id));
@@ -1681,11 +1719,13 @@ const ProductStore = {
     }
     products.unshift(product);
     this.save(products);
+    this._touchMerchantTimestamp(product, nowIso);
     this.syncToCloud(product);
     return product;
   },
 
   update: function(id, data) {
+    const nowIso = new Date().toISOString();
     const products = this.getAll();
     const idx = products.findIndex(p => p.id === id || String(p.id) === String(id));
     if (idx !== -1) {
@@ -1699,8 +1739,9 @@ const ProductStore = {
           }
         });
       }
-      products[idx] = { ...products[idx], ...data };
+      products[idx] = { ...products[idx], ...data, updatedAt: data.updatedAt || nowIso };
       this.save(products);
+      this._touchMerchantTimestamp(products[idx], products[idx].updatedAt);
       this.syncToCloud(products[idx]);
       return products[idx];
     }
@@ -1709,6 +1750,9 @@ const ProductStore = {
 
   remove: function(id) {
     const strId = String(id);
+    const allBefore = this.getAll();
+    const removedProd = allBefore.find(p => p.id === id || String(p.id) === strId);
+
     // Track deleted product ID persistently so default products can also be deleted
     try {
       const deleted = this.getDeletedIds();
@@ -1720,9 +1764,11 @@ const ProductStore = {
       console.warn('Could not persist deleted product ID', e);
     }
 
-    let products = this.getAll();
-    products = products.filter(p => p.id !== id && String(p.id) !== strId);
+    const products = allBefore.filter(p => p.id !== id && String(p.id) !== strId);
     this.save(products);
+    if (removedProd) {
+      this._touchMerchantTimestamp(removedProd, new Date().toISOString());
+    }
     this.deleteFromCloud(id);
     return products;
   },

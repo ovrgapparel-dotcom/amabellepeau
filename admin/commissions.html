@@ -19,7 +19,8 @@
     .sidebar-link:hover { color: var(--color-gold); background: rgba(201,168,76,0.08); border-left-color: rgba(201,168,76,0.4); }
     .sidebar-link.active { color: var(--color-gold); background: rgba(201,168,76,0.12); border-left-color: var(--color-gold); }
     .sidebar-link .icon { font-size: 1rem; width: 20px; text-align: center; }
-    .main-content { flex: 1; padding: var(--space-8); overflow-x: hidden; }
+    header.navbar .container { max-width: 100%; width: 100%; padding: 0 var(--space-6); }
+    .main-content { flex: 1; min-width: 0; width: 100%; padding: var(--space-8); overflow-x: hidden; }
     /* Stats row */
     .commission-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-5); margin-bottom: var(--space-8); }
     .c-stat { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-5) var(--space-6); border-top: 3px solid var(--color-gold); transition: var(--transition-fast); }

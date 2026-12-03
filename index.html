@@ -3055,6 +3055,9 @@
               '<span style="color:var(--color-gold);font-weight:700;">&#9733; ' + rating + ' (' + reviews + ' avis)</span>' +
               '<span style="color:var(--color-forest);font-weight:700;">' + escHtmlHome(countLabel) + '</span>' +
             '</div>' +
+            (typeof AdminStore.getMerchantLastUpdated === 'function'
+              ? '<div style="margin-top:6px;font-size:10.5px;color:var(--color-text-muted);">M.à.J. : ' + escHtmlHome(AdminStore.formatUpdateDate(AdminStore.getMerchantLastUpdated(m))) + '</div>'
+              : '') +
           '</div>' +
         '</div>';
       }).join('');
