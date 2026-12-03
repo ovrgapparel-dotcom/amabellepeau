@@ -646,7 +646,7 @@ const AdminStore = {
     return Number(m.productsCount) || 0;
   },
 
-  saveMerchants: function(data) {
+  saveMerchants: function(data, skipCloudPush) {
     try {
       if (typeof ABPStorage !== 'undefined') {
         const slimMerch = data.map(m => {
@@ -665,11 +665,119 @@ const AdminStore = {
       } else {
         localStorage.setItem(this.MERCHANTS_KEY, JSON.stringify(data));
       }
+      if (!skipCloudPush) {
+        this.pushMerchantsToCloud(data);
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('abp_merchants_updated', { detail: data }));
       }
     } catch (e) {
       console.warn('saveMerchants error:', e);
+    }
+  },
+
+  _getCloudConfig: function() {
+    const url = (typeof ProductStore !== 'undefined' && ProductStore.SUPABASE_URL) || 'https://uwtbmntwujtcybusxsen.supabase.co';
+    const key = (typeof ProductStore !== 'undefined' && ProductStore.SUPABASE_ANON) || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV3dGJtbnR3dWp0Y3lidXN4c2VuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMwMzI3MjIsImV4cCI6MjEwODYwODcyMn0.3WaCiwJKpSk1QE4dYnBGxZemqJktsSmzQwICPaV5xao';
+    const table = (typeof ProductStore !== 'undefined' && ProductStore.TABLE_NAME) || 'app_catalog';
+    return { url, key, table };
+  },
+
+  pushMerchantsToCloud: async function(merchantsOpt) {
+    if (typeof fetch === 'undefined') return { success: false, error: 'fetch unavailable' };
+    try {
+      const cfg = this._getCloudConfig();
+      const rawMerchants = Array.isArray(merchantsOpt) ? merchantsOpt : this.getMerchants();
+      // Keep inline data URLs only if compact (<150KB) so custom logos/banners sync across browsers safely
+      const cloudSafeMerchants = rawMerchants.map(m => {
+        const copy = { ...m };
+        if (copy.logo && copy.logo.startsWith('data:') && copy.logo.length > 150000) copy.logo = '';
+        if (copy.banner && copy.banner.startsWith('data:') && copy.banner.length > 150000) copy.banner = '';
+        return copy;
+      });
+      const deletedIds = this.getDeletedMerchantIds();
+      const nowIso = new Date().toISOString();
+      const rows = [
+        { id: '_merchants_directory', data: cloudSafeMerchants, updated_at: nowIso },
+        { id: '_deleted_merchants', data: deletedIds, updated_at: nowIso }
+      ];
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
+        method: 'POST',
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify(rows)
+      });
+      if (!res.ok) return { success: false, error: await res.text() };
+      return { success: true, count: cloudSafeMerchants.length };
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] pushMerchants error:', e);
+      return { success: false, error: e.message };
+    }
+  },
+
+  syncMerchantsFromCloud: async function() {
+    if (this._merchSyncInProgress || typeof fetch === 'undefined') return null;
+    this._merchSyncInProgress = true;
+    try {
+      const cfg = this._getCloudConfig();
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}?id=in.(_merchants_directory,_deleted_merchants)&select=*`, {
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`
+        }
+      });
+      if (!res.ok) return null;
+      const records = await res.json();
+      if (!Array.isArray(records) || !records.length) return null;
+
+      const delRow = records.find(r => r.id === '_deleted_merchants');
+      if (delRow && Array.isArray(delRow.data)) {
+        const mergedDel = Array.from(new Set([...this.getDeletedMerchantIds(), ...delRow.data.map(String)]));
+        try { localStorage.setItem(this.DELETED_MERCHANTS_KEY, JSON.stringify(mergedDel)); } catch (e) {}
+      }
+
+      const dirRow = records.find(r => r.id === '_merchants_directory');
+      if (dirRow && Array.isArray(dirRow.data) && dirRow.data.length > 0) {
+        const deletedNow = this.getDeletedMerchantIds();
+        const localList = this.getMerchants();
+        const mergedMap = new Map();
+
+        localList.forEach(lm => {
+          if (lm && lm.id && !deletedNow.includes(String(lm.id)) && !deletedNow.includes(String(lm.slug))) {
+            mergedMap.set(String(lm.slug || lm.id), lm);
+          }
+        });
+
+        dirRow.data.forEach(cm => {
+          if (!cm || (!cm.id && !cm.slug)) return;
+          if (deletedNow.includes(String(cm.id)) || deletedNow.includes(String(cm.slug))) return;
+          const k = String(cm.slug || cm.id);
+          const lm = mergedMap.get(k);
+          if (!lm) {
+            mergedMap.set(k, cm);
+          } else {
+            const ct = cm.updatedAt ? Date.parse(cm.updatedAt) : 0;
+            const lt = lm.updatedAt ? Date.parse(lm.updatedAt) : 0;
+            if (!isNaN(ct) && (isNaN(lt) || ct > lt)) {
+              mergedMap.set(k, { ...lm, ...cm, logo: cm.logo || lm.logo, banner: cm.banner || lm.banner });
+            }
+          }
+        });
+
+        const merged = Array.from(mergedMap.values());
+        this.saveMerchants(merged, true);
+        return merged;
+      }
+      return null;
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] syncMerchants error:', e);
+      return null;
+    } finally {
+      this._merchSyncInProgress = false;
     }
   },
 
@@ -1544,6 +1652,13 @@ if (typeof window !== 'undefined') {
   window.AdminStore = AdminStore;
   try {
     AdminStore.capturePromoFromUrl();
+  } catch (e) {}
+  try {
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(() => AdminStore.syncMerchantsFromCloud(), { timeout: 2200 });
+    } else {
+      setTimeout(() => AdminStore.syncMerchantsFromCloud(), 650);
+    }
   } catch (e) {}
 }
 if (typeof module !== 'undefined' && module.exports) {

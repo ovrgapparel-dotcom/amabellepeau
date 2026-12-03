@@ -1374,8 +1374,8 @@ const ProductStore = {
         } catch(e) {}
       }
 
-      // Extract products from cloud and merge cleanly without wiping locally created or newer products
-      const cloudProducts = records.filter(r => r.id !== '_deleted_products' && r.data).map(r => r.data);
+      // Extract products from cloud (exclude internal metadata rows like _deleted_products, _merchants_directory) and merge cleanly
+      const cloudProducts = records.filter(r => r && r.id && !String(r.id).startsWith('_') && r.data).map(r => r.data);
       if (cloudProducts.length > 0) {
         const deletedNow = this.getDeletedIds();
         const localProducts = this.getAll();
