@@ -511,17 +511,27 @@ const AdminStore = {
       this.saveMerchants(list, true);
     }
 
-    // Hydrate any logos/banners stored in IndexedDB (handles both direct keys and idb: pointers)
-    if (typeof ABPStorage !== 'undefined' && ABPStorage.cache) {
-      list.forEach(m => {
-        const logoKey = m.logo && m.logo.startsWith('idb:') ? m.logo.replace('idb:', '') : 'merch_logo_' + m.id;
+    // Hydrate logos/banners from IndexedDB cache; never leak raw idb: URLs before IDB loads
+    list.forEach(m => {
+      const defMatch = DEFAULT_MERCHANTS.find(dm => dm.id === m.id || dm.slug === m.slug);
+      const safeLogoFb = (defMatch && defMatch.logo && !String(defMatch.logo).startsWith('idb:')) ? defMatch.logo : '';
+      const safeBannerFb = (defMatch && defMatch.banner && !String(defMatch.banner).startsWith('idb:')) ? defMatch.banner : 'assets/images/products/savon-henne-curcuma.jpg';
+
+      if (typeof ABPStorage !== 'undefined' && ABPStorage.cache) {
+        const logoKey = m.logo && String(m.logo).startsWith('idb:') ? m.logo.replace('idb:', '') : 'merch_logo_' + m.id;
         const logo = ABPStorage.getImage(logoKey);
         if (logo) m.logo = logo;
-        const bannerKey = m.banner && m.banner.startsWith('idb:') ? m.banner.replace('idb:', '') : 'merch_banner_' + m.id;
+        else if (m.logo && String(m.logo).startsWith('idb:')) m.logo = safeLogoFb;
+
+        const bannerKey = m.banner && String(m.banner).startsWith('idb:') ? m.banner.replace('idb:', '') : 'merch_banner_' + m.id;
         const banner = ABPStorage.getImage(bannerKey);
         if (banner) m.banner = banner;
-      });
-    }
+        else if (m.banner && String(m.banner).startsWith('idb:')) m.banner = safeBannerFb;
+      } else {
+        if (m.logo && String(m.logo).startsWith('idb:')) m.logo = safeLogoFb;
+        if (m.banner && String(m.banner).startsWith('idb:')) m.banner = safeBannerFb;
+      }
+    });
 
     return list;
   },
@@ -622,7 +632,7 @@ const AdminStore = {
     return bestVal;
   },
 
-  /** Updates only a merchant's updatedAt timestamp (called when its products change) */
+  /** Updates only a merchant's local updatedAt timestamp (without pushing stale merchant profile to cloud) */
   touchMerchantUpdatedAt: function(merchantOrId, isoTimestamp) {
     if (!merchantOrId) return null;
     const target = (typeof merchantOrId === 'object') ? this.getMerchantById(merchantOrId.id || merchantOrId.slug || merchantOrId.name) : this.getMerchantById(merchantOrId);
@@ -632,7 +642,7 @@ const AdminStore = {
     if (idx === -1) return null;
     const nowIso = isoTimestamp || new Date().toISOString();
     list[idx] = { ...list[idx], updatedAt: nowIso };
-    this.saveMerchants(list);
+    this.saveMerchants(list, true);
     return list[idx];
   },
 
@@ -731,6 +741,12 @@ const AdminStore = {
     }
   },
 
+  _isAdminContext: function() {
+    if (typeof window === 'undefined' || !window.location) return false;
+    const p = window.location.pathname || '';
+    return p.includes('/admin') || p.includes('/marchand');
+  },
+
   syncMerchantsFromCloud: async function() {
     if (this._merchSyncInProgress || typeof fetch === 'undefined') return null;
     this._merchSyncInProgress = true;
@@ -744,7 +760,7 @@ const AdminStore = {
       });
       if (!res.ok) return null;
       const records = await res.json();
-      if (!Array.isArray(records) || !records.length) return null;
+      if (!Array.isArray(records)) return null;
 
       const delRow = records.find(r => r.id === '_deleted_merchants');
       if (delRow && Array.isArray(delRow.data)) {
@@ -757,6 +773,7 @@ const AdminStore = {
         const deletedNow = this.getDeletedMerchantIds();
         const localList = this.getMerchants();
         const mergedMap = new Map();
+        let shouldPushBack = false;
 
         localList.forEach(lm => {
           if (lm && lm.id && !deletedNow.includes(String(lm.id)) && !deletedNow.includes(String(lm.slug))) {
@@ -783,13 +800,23 @@ const AdminStore = {
                 logo: cm.logo || lm.logo,
                 banner: cm.banner || lm.banner
               });
+            } else if (ltValid && (!ctValid || lt > ct) && this._isAdminContext()) {
+              shouldPushBack = true;
             }
           }
         });
 
         const merged = Array.from(mergedMap.values());
         this.saveMerchants(merged, true);
+        if (shouldPushBack) {
+          this.pushMerchantsToCloud(merged);
+        }
+        console.log(`[AdminStore CloudSync] Marchands synchronisés: ${merged.length} actifs.`);
         return merged;
+      } else if (this._isAdminContext() && localStorage.getItem(this.MERCHANTS_KEY)) {
+        const localOnly = this.getMerchants();
+        await this.pushMerchantsToCloud(localOnly);
+        return localOnly;
       }
       return null;
     } catch (e) {
@@ -1116,7 +1143,7 @@ const AdminStore = {
       });
       if (!res.ok) return null;
       const records = await res.json();
-      if (!Array.isArray(records) || !records.length) return null;
+      if (!Array.isArray(records)) return null;
 
       const delRow = records.find(r => r.id === '_deleted_partners');
       if (delRow && Array.isArray(delRow.data)) {
@@ -1129,6 +1156,7 @@ const AdminStore = {
         const deletedNow = this.getDeletedPartnerIds();
         const localList = this.getPartners();
         const mergedMap = new Map();
+        let shouldPushBack = false;
 
         localList.forEach(lp => {
           if (lp && lp.id && !deletedNow.includes(String(lp.id))) {
@@ -1149,13 +1177,23 @@ const AdminStore = {
             const ltValid = !isNaN(lt) && lt > 0;
             if ((ctValid && (!ltValid || ct >= lt)) || (!ltValid && !ctValid && (cp.code !== lp.code || cp.status !== lp.status))) {
               mergedMap.set(k, { ...lp, ...cp });
+            } else if (ltValid && (!ctValid || lt > ct) && this._isAdminContext()) {
+              shouldPushBack = true;
             }
           }
         });
 
         const merged = Array.from(mergedMap.values());
         this.savePartners(merged, true);
+        if (shouldPushBack) {
+          this.pushPartnersToCloud(merged);
+        }
+        console.log(`[AdminStore CloudSync] Partenaires synchronisés: ${merged.length} actifs.`);
         return merged;
+      } else if (this._isAdminContext() && localStorage.getItem(this.PARTNERS_KEY)) {
+        const localPartners = this.getPartners();
+        await this.pushPartnersToCloud(localPartners);
+        return localPartners;
       }
       return null;
     } catch (e) {
@@ -1661,19 +1699,24 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
       return defaultPromos;
     }
 
-    // Hydrate any images and videos from IndexedDB
-    if (typeof ABPStorage !== 'undefined' && ABPStorage.cache) {
-      list.forEach(pr => {
-        const idbKey = pr.mediaUrl && pr.mediaUrl.startsWith('idb:') ? pr.mediaUrl.replace('idb:', '') : 'promo_img_' + pr.id;
+    // Hydrate images & videos from IndexedDB; never leak raw idb: URLs before IDB is ready
+    list.forEach(pr => {
+      const safeMediaFb = 'assets/images/products/ets-marie-andrea-catalogue.jpg';
+      if (typeof ABPStorage !== 'undefined' && ABPStorage.cache) {
+        const idbKey = pr.mediaUrl && String(pr.mediaUrl).startsWith('idb:') ? pr.mediaUrl.replace('idb:', '') : 'promo_img_' + pr.id;
         const cached = ABPStorage.getImage(idbKey);
         if (cached) pr.mediaUrl = cached;
+        else if (pr.mediaUrl && String(pr.mediaUrl).startsWith('idb:')) pr.mediaUrl = safeMediaFb;
 
-        if (pr.videoUrl && pr.videoUrl.startsWith('idb:')) {
+        if (pr.videoUrl && String(pr.videoUrl).startsWith('idb:')) {
           const cachedV = ABPStorage.getImage(pr.videoUrl.replace('idb:', ''));
-          if (cachedV) pr.videoUrl = cachedV;
+          pr.videoUrl = cachedV || '';
         }
-      });
-    }
+      } else {
+        if (pr.mediaUrl && String(pr.mediaUrl).startsWith('idb:')) pr.mediaUrl = safeMediaFb;
+        if (pr.videoUrl && String(pr.videoUrl).startsWith('idb:')) pr.videoUrl = '';
+      }
+    });
 
     return list;
   },
@@ -1774,7 +1817,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
       });
       if (!res.ok) return null;
       const records = await res.json();
-      if (!Array.isArray(records) || !records.length) return null;
+      if (!Array.isArray(records)) return null;
 
       const delRow = records.find(r => r.id === '_deleted_promotions');
       if (delRow && Array.isArray(delRow.data)) {
@@ -1787,6 +1830,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         const deletedNow = this.getDeletedPromotionIds();
         const localList = this.getPromotions();
         const mergedMap = new Map();
+        let shouldPushBack = false;
 
         localList.forEach(lp => {
           if (lp && lp.id && !deletedNow.includes(String(lp.id))) {
@@ -1812,13 +1856,23 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
                 mediaUrl: cp.mediaUrl || lp.mediaUrl,
                 videoUrl: cp.videoUrl || lp.videoUrl
               });
+            } else if (ltValid && (!ctValid || lt > ct) && this._isAdminContext()) {
+              shouldPushBack = true;
             }
           }
         });
 
         const merged = Array.from(mergedMap.values());
         this.savePromotions(merged, true);
+        if (shouldPushBack) {
+          this.pushPromotionsToCloud(merged);
+        }
+        console.log(`[AdminStore CloudSync] Promotions synchronisées: ${merged.length} campagnes.`);
         return merged;
+      } else if (this._isAdminContext() && localStorage.getItem('abp_admin_promotions')) {
+        const localPromos = this.getPromotions();
+        await this.pushPromotionsToCloud(localPromos);
+        return localPromos;
       }
       return null;
     } catch (e) {

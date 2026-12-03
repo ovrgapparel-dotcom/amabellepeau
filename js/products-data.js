@@ -1480,11 +1480,18 @@ const ProductStore = {
     const products = this.getAll();
     if (!Array.isArray(products) || typeof fetch === 'undefined') return { success: false, error: 'Aucun produit' };
     try {
-      const rows = products.map(p => ({
-        id: String(p.id),
-        data: p,
-        updated_at: new Date().toISOString()
-      }));
+      const rows = products.map(p => {
+        const cleanP = { ...p };
+        if (cleanP.image && String(cleanP.image).startsWith('idb:') && typeof ABPStorage !== 'undefined' && ABPStorage.getImage) {
+          const cached = ABPStorage.getImage(cleanP.image.replace('idb:', ''));
+          if (cached) cleanP.image = cached;
+        }
+        return {
+          id: String(cleanP.id),
+          data: cleanP,
+          updated_at: new Date().toISOString()
+        };
+      });
 
       const deletedIds = this.getDeletedIds();
       rows.push({
@@ -1554,32 +1561,43 @@ const ProductStore = {
           );
           const finalList = [...merged, ...customUserProducts];
 
-          // Re-hydrate images & gallery from IndexedDB cache
-          if (typeof ABPStorage !== 'undefined' && ABPStorage.cache) {
-            finalList.forEach(p => {
-              // Main image
-              if (p.image && p.image.startsWith('idb:')) {
+          // Re-hydrate images & gallery from IndexedDB cache; never leak raw idb: URLs before IDB is ready
+          finalList.forEach((p, idx) => {
+            const defMatch = DEFAULT_PRODUCTS.find(d => d.id === p.id || String(d.id) === String(p.id));
+            const safeFallback = (p.fallbackImage && !String(p.fallbackImage).startsWith('idb:'))
+              ? p.fallbackImage
+              : (defMatch && defMatch.image && !String(defMatch.image).startsWith('idb:') ? defMatch.image : 'assets/images/products/1.png');
+
+            if (typeof ABPStorage !== 'undefined' && ABPStorage.cache) {
+              if (p.image && String(p.image).startsWith('idb:')) {
                 const cached = ABPStorage.getImage(p.image.replace('idb:', ''));
-                if (cached) p.image = cached;
+                p.image = cached || safeFallback;
               } else {
                 const cached = ABPStorage.getImage('prod_img_' + p.id);
                 if (cached) p.image = cached;
               }
 
-              // Multi-image gallery
               if (Array.isArray(p.images)) {
                 p.images = p.images.map((img, i) => {
-                  if (img && img.startsWith('idb:')) {
+                  if (img && String(img).startsWith('idb:')) {
                     const cached = ABPStorage.getImage(img.replace('idb:', ''));
-                    return cached || img;
-                  } else {
+                    return cached || safeFallback;
+                  } else if (typeof ABPStorage !== 'undefined' && ABPStorage.getImage) {
                     const cached = ABPStorage.getImage('prod_img_' + p.id + '_' + i);
                     return cached || img;
                   }
+                  return img;
                 });
               }
-            });
-          }
+            } else {
+              if (p.image && String(p.image).startsWith('idb:')) {
+                p.image = safeFallback;
+              }
+              if (Array.isArray(p.images)) {
+                p.images = p.images.map(img => (img && String(img).startsWith('idb:')) ? safeFallback : img);
+              }
+            }
+          });
 
           try {
             localStorage.setItem('abp_catalog_version', this.STORAGE_VERSION);
@@ -1805,12 +1823,8 @@ if (typeof window !== 'undefined') {
   window.ProductStore = ProductStore;
   window.DEFAULT_PRODUCTS = DEFAULT_PRODUCTS;
 
-  // Background Cloud Sync on page load (runs on all browsers)
+  // Background Cloud Sync on page load (runs quickly on all browsers)
   try {
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(() => ProductStore.syncFromCloud(), { timeout: 2000 });
-    } else {
-      setTimeout(() => ProductStore.syncFromCloud(), 500);
-    }
+    setTimeout(() => ProductStore.syncFromCloud(), 60);
   } catch(e) {}
 }

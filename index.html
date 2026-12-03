@@ -2656,7 +2656,12 @@
       const grid = document.getElementById('storefrontProductsGrid');
       if (!grid || typeof ProductStore === 'undefined') return;
       const prods = ProductStore.getAll();
-      grid.innerHTML = prods.map(p => `
+      grid.innerHTML = prods.map(p => {
+        const safeFb = (p.fallbackImage && !String(p.fallbackImage).startsWith('idb:')) ? p.fallbackImage : 'assets/images/products/1.png';
+        const resolvedImg = (p.image && !String(p.image).startsWith('idb:'))
+          ? p.image
+          : ((typeof ABPStorage !== 'undefined' && ABPStorage.resolveImage) ? ABPStorage.resolveImage(p.image, safeFb) : safeFb);
+        return `
         <div class="product-card" data-id="${p.id}" data-title="${p.name}" data-price="${p.price}" style="cursor:pointer;" onclick="window.location.href='produit.html?id=${p.id}&title=${encodeURIComponent(p.name)}&price=${p.price}'">
           <div class="product-card-image" style="width:100%;height:220px;overflow:hidden;position:relative;background:#f5f0e8;display:flex;align-items:center;justify-content:center;">
             <span class="product-card-badge ${p.badgeClass || 'badge-bestseller'}">${p.badge || 'Naturel'}</span>
@@ -2666,7 +2671,7 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
               </button>
             </div>
-            <img src="${p.image}" onerror="this.src='${p.fallbackImage}'" alt="${p.name}" style="width:100%;height:100%;object-fit:cover;object-position:center center;display:block;transition:transform 0.4s ease;">
+            <img src="${resolvedImg}" onerror="this.onerror=null;this.src='${safeFb}'" alt="${p.name}" style="width:100%;height:100%;object-fit:cover;object-position:center center;display:block;transition:transform 0.4s ease;">
           </div>
           <div class="product-card-body">
             <div class="product-card-merchant" style="font-size:11px;color:var(--color-gold);font-weight:700;text-transform:uppercase;">${p.brand} · ${p.merchant}</div>
@@ -2688,7 +2693,8 @@
             </button>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
 
     // Dynamic Catalog Data for Search
@@ -2727,11 +2733,16 @@
         document.getElementById('promotions-vedettes').style.display = 'none';
         return;
       }
-      container.innerHTML = promos.map(p => `
+      container.innerHTML = promos.map(p => {
+        const resolvedVid = (p.videoUrl && String(p.videoUrl).startsWith('idb:') && typeof ABPStorage !== 'undefined' && ABPStorage.resolveImage)
+          ? ABPStorage.resolveImage(p.videoUrl, '')
+          : (p.videoUrl || '');
+        const hasPlayableVideo = p.type === 'video' && resolvedVid && !String(resolvedVid).startsWith('idb:');
+        return `
         <div class="promo-card" style="background:#fff;border-radius:var(--radius-xl);overflow:hidden;border:1px solid rgba(201,168,76,0.3);box-shadow:0 10px 28px rgba(0,0,0,0.06);transition:transform 0.3s ease;">
           <div style="height:210px;background:#0D1A0D;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;">
-            ${p.type === 'video' && p.videoUrl ? `
-              <video src="${p.videoUrl}" poster="${getPromoImgSrc(p.mediaUrl)}" controls style="width:100%;height:100%;object-fit:cover;"></video>
+            ${hasPlayableVideo ? `
+              <video src="${resolvedVid}" poster="${getPromoImgSrc(p.mediaUrl)}" controls style="width:100%;height:100%;object-fit:cover;"></video>
               <div style="position:absolute;top:12px;left:12px;background:rgba(13,26,13,0.8);color:#fff;padding:3px 10px;border-radius:var(--radius-full);font-size:11px;font-weight:700;display:flex;align-items:center;gap:4px;">
                 <span>🎬</span> ${p.badge || 'Vidéo Démo'}
               </div>
@@ -2754,7 +2765,8 @@
             </a>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
 
     // VIP Subscription Handler
