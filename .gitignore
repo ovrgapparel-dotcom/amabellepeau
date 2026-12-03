@@ -61,3 +61,4 @@ next.config.ts
 next-env.d.ts
 eslint.config.mjs
 AGENTS.md
+.vercel
