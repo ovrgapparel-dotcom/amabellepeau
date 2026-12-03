@@ -2531,10 +2531,14 @@
         if (typeof AdminStore !== 'undefined' && typeof AdminStore.syncMerchantsFromCloud === 'function') {
           await AdminStore.syncMerchantsFromCloud();
         }
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.syncPromotionsFromCloud === 'function') {
+          await AdminStore.syncPromotionsFromCloud();
+        }
         renderAdminProducts();
         renderAdminMerchants();
+        renderAdminPromotions();
         renderOverview();
-        showAdminToast('✓ Synchronisation Cloud (produits & marchands) réussie !');
+        showAdminToast('✓ Synchronisation Cloud (produits, marchands & promos) réussie !');
       } catch(e) {
         showAdminToast('Erreur de synchronisation Cloud: ' + e.message, false);
       } finally {
@@ -2543,14 +2547,17 @@
     }
 
     async function triggerPushAllToCloud() {
-      if (!confirm('Envoyer l\'intégralité du catalogue et des marchands vers Supabase pour que tous les appareils et navigateurs soient synchronisés ?')) return;
-      showAdminToast('Envoi du catalogue & des marchands vers Supabase...');
+      if (!confirm('Envoyer l\'intégralité du catalogue, des marchands et des promotions vers Supabase pour que tous les appareils et navigateurs soient synchronisés ?')) return;
+      showAdminToast('Envoi du catalogue, des marchands & des promos vers Supabase...');
       const res = await ProductStore.pushAllToCloud();
       if (typeof AdminStore !== 'undefined' && typeof AdminStore.pushMerchantsToCloud === 'function') {
         await AdminStore.pushMerchantsToCloud();
       }
+      if (typeof AdminStore !== 'undefined' && typeof AdminStore.pushPromotionsToCloud === 'function') {
+        await AdminStore.pushPromotionsToCloud();
+      }
       if (res && res.success) {
-        showAdminToast(`✓ ${res.count} produits & marchands synchronisés sur le Cloud !`);
+        showAdminToast(`✓ ${res.count} produits, marchands & promos synchronisés sur le Cloud !`);
       } else {
         const errMsg = (res && res.error) ? res.error : 'Table app_catalog manquante ou permission RLS';
         showAdminToast('⚠️ ' + errMsg, false);
@@ -2747,8 +2754,8 @@
       if (!file) return;
       try {
         const compressed = (typeof ABPStorage !== 'undefined' && ABPStorage.compressImage) ?
-          await ABPStorage.compressImage(file, 400, 400, 0.75) :
-          await compressImage(file, 400, 400, 0.75);
+          await ABPStorage.compressImage(file, 320, 320, 0.72) :
+          await compressImage(file, 320, 320, 0.72);
         uploadedMerchantLogoBase64 = compressed;
         document.getElementById('merchLogoPreview').src = compressed;
         document.getElementById('merchLogoPreviewWrap').style.display = 'flex';
@@ -2778,8 +2785,8 @@
       if (!file) return;
       try {
         const compressed = (typeof ABPStorage !== 'undefined' && ABPStorage.compressImage) ?
-          await ABPStorage.compressImage(file, 1000, 450, 0.75) :
-          await compressImage(file, 1000, 450, 0.75);
+          await ABPStorage.compressImage(file, 800, 360, 0.68) :
+          await compressImage(file, 800, 360, 0.68);
         uploadedMerchantBannerBase64 = compressed;
         document.getElementById('merchBannerPreview').src = compressed;
         document.getElementById('merchBannerPreviewWrap').style.display = 'flex';
@@ -3528,8 +3535,8 @@
 
       try {
         const compressed = (typeof ABPStorage !== 'undefined' && ABPStorage.compressImage) ?
-          await ABPStorage.compressImage(file, 900, 500, 0.75) :
-          await compressImage(file, 900, 500, 0.75);
+          await ABPStorage.compressImage(file, 800, 450, 0.68) :
+          await compressImage(file, 800, 450, 0.68);
         uploadedPromoMediaBase64 = compressed;
         previewImg.src = compressed;
         showAdminToast('Visuel de campagne chargé & optimisé ✓');

@@ -3024,19 +3024,23 @@
         const countLabel = liveCount + ' Produit' + (liveCount > 1 ? 's' : '');
         const initials = escHtmlHome(m.avatar || m.initials || (m.name || 'M').replace(/[^A-Za-zÀ-ÿ0-9 ]/g, '').trim().split(/s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'M');
         const bannerRaw = m.banner || 'assets/images/products/savon-henne-curcuma.jpg';
-        const isIdbBanner = String(bannerRaw).startsWith('idb:');
+        const bannerResolved = (typeof ABPStorage !== 'undefined' && typeof ABPStorage.resolveImage === 'function')
+          ? ABPStorage.resolveImage(bannerRaw, 'assets/images/products/savon-henne-curcuma.jpg')
+          : (String(bannerRaw).startsWith('idb:') ? 'assets/images/products/savon-henne-curcuma.jpg' : bannerRaw);
         const logoRaw = m.logo || '';
-        const isIdbLogo = String(logoRaw).startsWith('idb:');
+        const logoResolved = (logoRaw && typeof ABPStorage !== 'undefined' && typeof ABPStorage.resolveImage === 'function')
+          ? ABPStorage.resolveImage(logoRaw, '')
+          : (String(logoRaw).startsWith('idb:') ? '' : logoRaw);
         const grad = palettes[idx % palettes.length];
         const subtitle = [m.category || 'Beauté & Soins', m.commune].filter(Boolean).join(' · ');
         const rating = Number(m.rating || 5.0).toFixed(1);
         const reviews = m.reviews || 0;
-        const logoInner = logoRaw
-          ? '<img src="' + (isIdbLogo ? 'assets/icons/brand-logo.png' : escHtmlHome(logoRaw)) + '" ' + (isIdbLogo ? 'data-idb-src="' + escHtmlHome(logoRaw) + '"' : '') + ' alt="' + escHtmlHome(m.name) + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.style.display=\'none\'">'
+        const logoInner = logoResolved
+          ? '<img src="' + escHtmlHome(logoResolved) + '" alt="' + escHtmlHome(m.name) + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.style.display=\'none\'">'
           : initials;
         return '<div class="merchant-card" style="overflow:hidden;padding:0;cursor:pointer;" onclick="window.location.href=\'marchand.html?id=' + encodeURIComponent(slug) + '\'">' +
           '<div style="height:140px;overflow:hidden;position:relative;background:#132a17;">' +
-            '<img src="' + (isIdbBanner ? 'assets/images/products/savon-henne-curcuma.jpg' : escHtmlHome(bannerRaw)) + '" ' + (isIdbBanner ? 'data-idb-src="' + escHtmlHome(bannerRaw) + '"' : '') + ' alt="' + escHtmlHome(m.name) + '" style="width:100%;height:100%;object-fit:cover;" onerror="this.src=\'assets/images/products/savon-henne-curcuma.jpg\'">' +
+            '<img src="' + escHtmlHome(bannerResolved) + '" alt="' + escHtmlHome(m.name) + '" style="width:100%;height:100%;object-fit:cover;" onerror="this.src=\'assets/images/products/savon-henne-curcuma.jpg\'">' +
             '<div style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(13,26,13,0.1),rgba(13,26,13,0.75));"></div>' +
             '<span class="merchant-badge-verified" style="position:absolute;top:10px;right:10px;">&#10003; Vérifié</span>' +
             '<div style="position:absolute;bottom:10px;left:12px;right:12px;display:flex;align-items:center;gap:10px;">' +
@@ -3066,9 +3070,8 @@
         grid.querySelectorAll('img[data-idb-src]').forEach(img => {
           const ref = img.getAttribute('data-idb-src');
           if (!ref) return;
-          ABPStorage.resolveImage(ref).then(url => {
-            if (url) img.src = url;
-          }).catch(() => {});
+          const url = ABPStorage.resolveImage(ref);
+          if (url && !String(url).startsWith('idb:')) img.src = url;
         });
       }
     }

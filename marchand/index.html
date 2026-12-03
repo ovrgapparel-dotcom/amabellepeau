@@ -2230,9 +2230,8 @@
       (rootEl || document).querySelectorAll('img[data-idb-src]').forEach(img => {
         const ref = img.getAttribute('data-idb-src');
         if (!ref || !ref.startsWith('idb:')) return;
-        ABPStorage.resolveImage(ref).then(url => {
-          if (url) img.src = url;
-        }).catch(() => {});
+        const url = ABPStorage.resolveImage(ref);
+        if (url && !String(url).startsWith('idb:')) img.src = url;
       });
     }
 
@@ -2332,7 +2331,8 @@
         if (el('profLogoPreview')) {
           el('profLogoPreview').src = getMerchantImgSrc(m.logo);
           if (String(m.logo).startsWith('idb:') && typeof ABPStorage !== 'undefined' && ABPStorage.resolveImage) {
-            ABPStorage.resolveImage(m.logo).then(u => { if (u) el('profLogoPreview').src = u; }).catch(() => {});
+            const u = ABPStorage.resolveImage(m.logo);
+            if (u && !String(u).startsWith('idb:')) el('profLogoPreview').src = u;
           }
         }
       } else {
@@ -2345,7 +2345,8 @@
         if (el('profBannerPreview')) {
           el('profBannerPreview').src = getMerchantImgSrc(m.banner);
           if (String(m.banner).startsWith('idb:') && typeof ABPStorage !== 'undefined' && ABPStorage.resolveImage) {
-            ABPStorage.resolveImage(m.banner).then(u => { if (u) el('profBannerPreview').src = u; }).catch(() => {});
+            const u = ABPStorage.resolveImage(m.banner);
+            if (u && !String(u).startsWith('idb:')) el('profBannerPreview').src = u;
           }
         }
       } else {
@@ -2745,8 +2746,8 @@
       const prev = el('modalProdImagePreview');
       if (prev) {
         if (p.image && String(p.image).startsWith('idb:') && typeof ABPStorage !== 'undefined' && ABPStorage.resolveImage) {
-          prev.src = '../assets/images/products/1.png';
-          ABPStorage.resolveImage(p.image).then(u => { if (u) prev.src = u; }).catch(() => {});
+          const u = ABPStorage.resolveImage(p.image);
+          prev.src = (u && !String(u).startsWith('idb:')) ? u : '../assets/images/products/1.png';
         } else {
           prev.src = getMerchantImgSrc(p.image) || '../assets/images/products/1.png';
         }

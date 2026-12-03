@@ -440,9 +440,8 @@
     (container || document).querySelectorAll('img[data-idb-src]').forEach(function(img) {
       var ref = img.getAttribute('data-idb-src');
       if (!ref) return;
-      ABPStorage.resolveImage(ref).then(function(url) {
-        if (url) img.src = url;
-      }).catch(function() {});
+      var url = ABPStorage.resolveImage(ref);
+      if (url && !String(url).startsWith('idb:')) img.src = url;
     });
   }
 
@@ -512,14 +511,12 @@
     // Populate hero with Banner & Logo (supporting IndexedDB idb: refs)
     var heroEl = document.querySelector('.merchant-hero');
     if (heroEl && m.banner) {
+      var heroBannerUrl = m.banner;
       if (String(m.banner).startsWith('idb:') && typeof ABPStorage !== 'undefined' && typeof ABPStorage.resolveImage === 'function') {
-        ABPStorage.resolveImage(m.banner).then(function(url) {
-          if (url) {
-            heroEl.style.background = "linear-gradient(rgba(13, 26, 13, 0.82), rgba(27, 77, 30, 0.88)), url('" + url + "') center/cover no-repeat";
-          }
-        }).catch(function() {});
-      } else {
-        heroEl.style.background = "linear-gradient(rgba(13, 26, 13, 0.82), rgba(27, 77, 30, 0.88)), url('" + m.banner + "') center/cover no-repeat";
+        heroBannerUrl = ABPStorage.resolveImage(m.banner, '');
+      }
+      if (heroBannerUrl && !String(heroBannerUrl).startsWith('idb:')) {
+        heroEl.style.background = "linear-gradient(rgba(13, 26, 13, 0.82), rgba(27, 77, 30, 0.88)), url('" + heroBannerUrl + "') center/cover no-repeat";
       }
     }
 

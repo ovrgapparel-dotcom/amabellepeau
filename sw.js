@@ -5,7 +5,7 @@
  * Caches core assets and scripts for 100% offline browsing.
  */
 
-const CACHE_NAME = 'abp-v2.5';
+const CACHE_NAME = 'abp-v2.6';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -88,7 +88,28 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Cache-first with background network revalidation
+  const isAppShell = req.mode === 'navigate' ||
+    (req.headers.get('accept') && req.headers.get('accept').includes('text/html')) ||
+    url.pathname === '/' ||
+    /\.(html|js|css)$/i.test(url.pathname);
+
+  // Network-first for HTML/JS/CSS so deployed updates appear immediately across browsers
+  if (isAppShell) {
+    event.respondWith(
+      fetch(req).then(networkResponse => {
+        if (networkResponse && networkResponse.status === 200) {
+          const clone = networkResponse.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
+        }
+        return networkResponse;
+      }).catch(() => {
+        return caches.match(req).then(res => res || caches.match('/index.html'));
+      })
+    );
+    return;
+  }
+
+  // Cache-first with background network revalidation for static images/icons
   event.respondWith(
     caches.match(req).then(cachedResponse => {
       const fetchPromise = fetch(req).then(networkResponse => {
@@ -97,13 +118,7 @@ self.addEventListener('fetch', event => {
           caches.open(CACHE_NAME).then(cache => cache.put(req, clone));
         }
         return networkResponse;
-      }).catch(err => {
-        // Network offline
-        if (req.headers.get('accept') && req.headers.get('accept').includes('text/html')) {
-          return caches.match(req).then(res => res || caches.match('/index.html'));
-        }
-        return cachedResponse;
-      });
+      }).catch(() => cachedResponse);
 
       return cachedResponse || fetchPromise;
     })

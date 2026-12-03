@@ -508,7 +508,7 @@ const AdminStore = {
       list = DEFAULT_MERCHANTS.filter(defM =>
         !deletedIds.includes(String(defM.id)) && !deletedIds.includes(String(defM.slug))
       ).map(m => ({ ...m }));
-      this.saveMerchants(list);
+      this.saveMerchants(list, true);
     }
 
     // Hydrate any logos/banners stored in IndexedDB (handles both direct keys and idb: pointers)
@@ -688,11 +688,23 @@ const AdminStore = {
     try {
       const cfg = this._getCloudConfig();
       const rawMerchants = Array.isArray(merchantsOpt) ? merchantsOpt : this.getMerchants();
-      // Keep inline data URLs only if compact (<150KB) so custom logos/banners sync across browsers safely
+      // Hydrate any idb: pointers from ABPStorage so uploaded logos & banners actually carry to other browsers
       const cloudSafeMerchants = rawMerchants.map(m => {
         const copy = { ...m };
-        if (copy.logo && copy.logo.startsWith('data:') && copy.logo.length > 150000) copy.logo = '';
-        if (copy.banner && copy.banner.startsWith('data:') && copy.banner.length > 150000) copy.banner = '';
+        if (typeof ABPStorage !== 'undefined' && typeof ABPStorage.getImage === 'function') {
+          if (copy.logo && String(copy.logo).startsWith('idb:')) {
+            const resolvedL = ABPStorage.getImage(copy.logo.replace('idb:', ''));
+            if (resolvedL) copy.logo = resolvedL;
+          }
+          if (copy.banner && String(copy.banner).startsWith('idb:')) {
+            const resolvedB = ABPStorage.getImage(copy.banner.replace('idb:', ''));
+            if (resolvedB) copy.banner = resolvedB;
+          }
+        }
+        if (copy.logo && String(copy.logo).startsWith('idb:')) copy.logo = '';
+        if (copy.banner && String(copy.banner).startsWith('idb:')) copy.banner = '';
+        if (copy.logo && String(copy.logo).startsWith('data:') && copy.logo.length > 450000) copy.logo = '';
+        if (copy.banner && String(copy.banner).startsWith('data:') && copy.banner.length > 450000) copy.banner = '';
         return copy;
       });
       const deletedIds = this.getDeletedMerchantIds();
@@ -762,8 +774,15 @@ const AdminStore = {
           } else {
             const ct = cm.updatedAt ? Date.parse(cm.updatedAt) : 0;
             const lt = lm.updatedAt ? Date.parse(lm.updatedAt) : 0;
-            if (!isNaN(ct) && (isNaN(lt) || ct > lt)) {
-              mergedMap.set(k, { ...lm, ...cm, logo: cm.logo || lm.logo, banner: cm.banner || lm.banner });
+            const ctValid = !isNaN(ct) && ct > 0;
+            const ltValid = !isNaN(lt) && lt > 0;
+            if ((ctValid && (!ltValid || ct >= lt)) || (!ltValid && !ctValid && cm.status !== lm.status)) {
+              mergedMap.set(k, {
+                ...lm,
+                ...cm,
+                logo: cm.logo || lm.logo,
+                banner: cm.banner || lm.banner
+              });
             }
           }
         });
@@ -1444,14 +1463,33 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
   },
 
   // ── Promotions, Banners & Short Videos ──
+  DELETED_PROMOS_KEY: 'abp_deleted_promotions_v1',
+
+  getDeletedPromotionIds: function() {
+    try {
+      const raw = localStorage.getItem(this.DELETED_PROMOS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.map(String);
+      }
+    } catch (e) {}
+    return [];
+  },
+
   getPromotions: function() {
+    const deletedIds = this.getDeletedPromotionIds();
     let list = null;
     try {
       const s = localStorage.getItem('abp_admin_promotions');
-      if (s) list = JSON.parse(s);
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) {
+          list = parsed.filter(p => p && !deletedIds.includes(String(p.id)));
+        }
+      }
     } catch(e){}
 
-    if (!Array.isArray(list) || list.length === 0) {
+    if (!Array.isArray(list)) {
       const defaultPromos = [
         {
           id: 'promo-1',
@@ -1490,8 +1528,8 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
           startDate: '2026-10-20',
           endDate: '2026-12-31'
         }
-      ];
-      this.savePromotions(defaultPromos);
+      ].filter(p => !deletedIds.includes(String(p.id)));
+      this.savePromotions(defaultPromos, true);
       return defaultPromos;
     }
 
@@ -1512,7 +1550,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     return list;
   },
 
-  savePromotions: function(data) {
+  savePromotions: function(data, skipCloudPush) {
     try {
       if (typeof ABPStorage !== 'undefined') {
         const slimPromo = data.map(pr => {
@@ -1537,6 +1575,9 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
       } else {
         localStorage.setItem('abp_admin_promotions', JSON.stringify(data));
       }
+      if (!skipCloudPush) {
+        this.pushPromotionsToCloud(data);
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('abp_promotions_updated', { detail: data }));
       }
@@ -1545,10 +1586,131 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     }
   },
 
+  pushPromotionsToCloud: async function(promosOpt) {
+    if (typeof fetch === 'undefined') return { success: false, error: 'fetch unavailable' };
+    try {
+      const cfg = this._getCloudConfig();
+      const rawPromos = Array.isArray(promosOpt) ? promosOpt : this.getPromotions();
+      const cloudSafePromos = rawPromos.map(pr => {
+        const copy = { ...pr };
+        if (typeof ABPStorage !== 'undefined' && typeof ABPStorage.getImage === 'function') {
+          if (copy.mediaUrl && String(copy.mediaUrl).startsWith('idb:')) {
+            const resolvedM = ABPStorage.getImage(copy.mediaUrl.replace('idb:', ''));
+            if (resolvedM) copy.mediaUrl = resolvedM;
+          }
+          if (copy.videoUrl && String(copy.videoUrl).startsWith('idb:')) {
+            const resolvedV = ABPStorage.getImage(copy.videoUrl.replace('idb:', ''));
+            if (resolvedV) copy.videoUrl = resolvedV;
+          }
+        }
+        if (copy.mediaUrl && String(copy.mediaUrl).startsWith('idb:')) copy.mediaUrl = '';
+        if (copy.videoUrl && String(copy.videoUrl).startsWith('idb:')) copy.videoUrl = '';
+        if (copy.mediaUrl && String(copy.mediaUrl).startsWith('data:') && copy.mediaUrl.length > 450000) copy.mediaUrl = '';
+        if (copy.videoUrl && String(copy.videoUrl).startsWith('data:') && copy.videoUrl.length > 450000) copy.videoUrl = '';
+        return copy;
+      });
+      const deletedIds = this.getDeletedPromotionIds();
+      const nowIso = new Date().toISOString();
+      const rows = [
+        { id: '_promotions_list', data: cloudSafePromos, updated_at: nowIso },
+        { id: '_deleted_promotions', data: deletedIds, updated_at: nowIso }
+      ];
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
+        method: 'POST',
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify(rows)
+      });
+      if (!res.ok) return { success: false, error: await res.text() };
+      return { success: true, count: cloudSafePromos.length };
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] pushPromotions error:', e);
+      return { success: false, error: e.message };
+    }
+  },
+
+  syncPromotionsFromCloud: async function() {
+    if (this._promoSyncInProgress || typeof fetch === 'undefined') return null;
+    this._promoSyncInProgress = true;
+    try {
+      const cfg = this._getCloudConfig();
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}?id=in.(_promotions_list,_deleted_promotions)&select=*`, {
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`
+        }
+      });
+      if (!res.ok) return null;
+      const records = await res.json();
+      if (!Array.isArray(records) || !records.length) return null;
+
+      const delRow = records.find(r => r.id === '_deleted_promotions');
+      if (delRow && Array.isArray(delRow.data)) {
+        const mergedDel = Array.from(new Set([...this.getDeletedPromotionIds(), ...delRow.data.map(String)]));
+        try { localStorage.setItem(this.DELETED_PROMOS_KEY, JSON.stringify(mergedDel)); } catch (e) {}
+      }
+
+      const listRow = records.find(r => r.id === '_promotions_list');
+      if (listRow && Array.isArray(listRow.data)) {
+        const deletedNow = this.getDeletedPromotionIds();
+        const localList = this.getPromotions();
+        const mergedMap = new Map();
+
+        localList.forEach(lp => {
+          if (lp && lp.id && !deletedNow.includes(String(lp.id))) {
+            mergedMap.set(String(lp.id), lp);
+          }
+        });
+
+        listRow.data.forEach(cp => {
+          if (!cp || !cp.id || deletedNow.includes(String(cp.id))) return;
+          const k = String(cp.id);
+          const lp = mergedMap.get(k);
+          if (!lp) {
+            mergedMap.set(k, cp);
+          } else {
+            const ct = cp.updatedAt ? Date.parse(cp.updatedAt) : 0;
+            const lt = lp.updatedAt ? Date.parse(lp.updatedAt) : 0;
+            const ctValid = !isNaN(ct) && ct > 0;
+            const ltValid = !isNaN(lt) && lt > 0;
+            if ((ctValid && (!ltValid || ct >= lt)) || (!ltValid && !ctValid && (cp.title !== lp.title || cp.active !== lp.active))) {
+              mergedMap.set(k, {
+                ...lp,
+                ...cp,
+                mediaUrl: cp.mediaUrl || lp.mediaUrl,
+                videoUrl: cp.videoUrl || lp.videoUrl
+              });
+            }
+          }
+        });
+
+        const merged = Array.from(mergedMap.values());
+        this.savePromotions(merged, true);
+        return merged;
+      }
+      return null;
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] syncPromotions error:', e);
+      return null;
+    } finally {
+      this._promoSyncInProgress = false;
+    }
+  },
+
   addPromotion: function(promo) {
     const list = this.getPromotions();
-    if (!promo.id) promo.id = 'promo-' + Date.now();
+    const nowIso = new Date().toISOString();
+    if (!promo.id) promo.id = 'promo-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5);
     promo.active = promo.active !== false;
+    promo.updatedAt = nowIso;
+    try {
+      const deleted = this.getDeletedPromotionIds().filter(d => d !== String(promo.id));
+      localStorage.setItem(this.DELETED_PROMOS_KEY, JSON.stringify(deleted));
+    } catch (e) {}
     if (promo.mediaUrl && promo.mediaUrl.startsWith('data:') && typeof ABPStorage !== 'undefined') {
       ABPStorage.setImage('promo_img_' + promo.id, promo.mediaUrl);
     }
@@ -1564,12 +1726,19 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
       if (data.mediaUrl && data.mediaUrl.startsWith('data:') && typeof ABPStorage !== 'undefined') {
         ABPStorage.setImage('promo_img_' + id, data.mediaUrl);
       }
-      list[idx] = { ...list[idx], ...data };
+      list[idx] = { ...list[idx], ...data, updatedAt: new Date().toISOString() };
       this.savePromotions(list);
     }
     return list;
   },
   deletePromotion: function(id) {
+    try {
+      const deleted = this.getDeletedPromotionIds();
+      if (!deleted.includes(String(id))) {
+        deleted.push(String(id));
+        localStorage.setItem(this.DELETED_PROMOS_KEY, JSON.stringify(deleted));
+      }
+    } catch (e) {}
     let list = this.getPromotions().filter(p => p.id !== id);
     this.savePromotions(list);
     return list;
@@ -1579,6 +1748,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     const p = list.find(x => x.id === id);
     if (p) {
       p.active = !p.active;
+      p.updatedAt = new Date().toISOString();
       this.savePromotions(list);
     }
     return list;
@@ -1654,11 +1824,10 @@ if (typeof window !== 'undefined') {
     AdminStore.capturePromoFromUrl();
   } catch (e) {}
   try {
-    if ('requestIdleCallback' in window) {
-      window.requestIdleCallback(() => AdminStore.syncMerchantsFromCloud(), { timeout: 2200 });
-    } else {
-      setTimeout(() => AdminStore.syncMerchantsFromCloud(), 650);
-    }
+    setTimeout(() => {
+      AdminStore.syncMerchantsFromCloud();
+      AdminStore.syncPromotionsFromCloud();
+    }, 60);
   } catch (e) {}
 }
 if (typeof module !== 'undefined' && module.exports) {
