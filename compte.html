@@ -329,24 +329,7 @@
           </div>
 
           <div id="addressesListContainer">
-            <div class="address-card">
-              <div>
-                <div class="label">🏠 Domicile Principal</div>
-                <div style="font-weight:700; color:var(--color-green-deep);">Cocody Deux-Plateaux Vallons</div>
-                <div style="font-size:var(--text-sm); color:var(--color-text-muted); margin-top:2px;">Rue des Jardins, Immeuble Horizon, Abidjan</div>
-                <div style="font-size:var(--text-xs); color:var(--color-text-muted); margin-top:4px;">📞 +225 07 09 72 40 96</div>
-              </div>
-              <span class="status status-payment_received" style="font-size:10px;">Par défaut</span>
-            </div>
-
-            <div class="address-card">
-              <div>
-                <div class="label">🏢 Bureau / Professionnel</div>
-                <div style="font-weight:700; color:var(--color-green-deep);">Plateau Central</div>
-                <div style="font-size:var(--text-sm); color:var(--color-text-muted); margin-top:2px;">Avenue Chardy, Abidjan</div>
-                <div style="font-size:var(--text-xs); color:var(--color-text-muted); margin-top:4px;">📞 +225 07 99 10 81 08</div>
-              </div>
-            </div>
+            <!-- Populated dynamically per signed-in user (starts blank for new accounts) -->
           </div>
         </section>
 
@@ -355,32 +338,38 @@
           <h2 class="panel-title">👤 Mon Profil</h2>
           <p class="panel-subtitle">Modifiez vos informations personnelles et vos coordonnées.</p>
 
+          <!-- Influencer / Referral Attribution Box -->
+          <div id="profileReferralBox" style="background:rgba(201,168,76,0.1);border:1px solid rgba(201,168,76,0.35);border-radius:10px;padding:12px 14px;margin-bottom:var(--space-5);font-size:13px;">
+            <!-- Populated by JS -->
+          </div>
+
           <form onsubmit="event.preventDefault(); saveProfile();">
             <div class="form-grid-2">
               <div class="form-group" style="margin-bottom:var(--space-4);">
                 <label class="form-label" style="font-size:12px; font-weight:700;">Prénom *</label>
-                <input type="text" class="form-input" id="profileFirstName" value="Aminata" required/>
+                <input type="text" class="form-input" id="profileFirstName" value="" placeholder="Votre prénom" required/>
               </div>
               <div class="form-group" style="margin-bottom:var(--space-4);">
                 <label class="form-label" style="font-size:12px; font-weight:700;">Nom *</label>
-                <input type="text" class="form-input" id="profileLastName" value="Koné" required/>
+                <input type="text" class="form-input" id="profileLastName" value="" placeholder="Votre nom" required/>
               </div>
             </div>
 
             <div class="form-group" style="margin-bottom:var(--space-4);">
               <label class="form-label" style="font-size:12px; font-weight:700;">Email de contact</label>
-              <input type="email" class="form-input" id="profileEmail" value="aminata@exemple.ci"/>
+              <input type="email" class="form-input" id="profileEmail" value="" placeholder="exemple@domaine.ci"/>
             </div>
 
             <div class="form-group" style="margin-bottom:var(--space-4);">
               <label class="form-label" style="font-size:12px; font-weight:700;">Téléphone Mobile Money</label>
-              <input type="tel" class="form-input" id="profilePhone" value="+225 07 12 34 56 78"/>
+              <input type="tel" class="form-input" id="profilePhone" value="" placeholder="+225 07 00 00 00 00"/>
             </div>
 
             <div class="form-group" style="margin-bottom:var(--space-6);">
               <label class="form-label" style="font-size:12px; font-weight:700;">Commune de livraison habituelle</label>
               <select class="form-select" id="profileZone">
-                <option value="cocody" selected>Cocody (Deux-Plateaux, Angré, Riviera)</option>
+                <option value="">— Sélectionner votre commune —</option>
+                <option value="cocody">Cocody (Deux-Plateaux, Angré, Riviera)</option>
                 <option value="plateau">Plateau</option>
                 <option value="marcory">Marcory (Zone 4, Biétry)</option>
                 <option value="treichville">Treichville</option>
@@ -450,6 +439,31 @@
 
 <!-- CLIENT PORTAL CONTROLLER SCRIPT -->
 <script>
+  // ── 0. SESSION AUTH GUARD (Redirect guests to auth.html) ────────────
+  function getActiveClientSession() {
+    try {
+      const raw = localStorage.getItem('amabellepeau_user');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.isLoggedIn && (parsed.email || parsed.name)) {
+        return parsed;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function normalizeClientPhone(phone) {
+    let d = String(phone || '').replace(/[^0-9]/g, '');
+    if (d.startsWith('00225') && d.length >= 13) d = d.slice(5);
+    else if (d.startsWith('225') && d.length >= 11) d = d.slice(3);
+    if (d.length > 10) d = d.slice(-10);
+    return d.length >= 6 ? d : '';
+  }
+
+  if (!getActiveClientSession()) {
+    window.location.replace('auth.html');
+  }
+
   // ── 1. TOAST NOTIFICATIONS ──────────────────────────────────────────
   function showAccountToast(msg) {
     const existing = document.querySelector('.account-toast');
@@ -489,82 +503,232 @@
     } catch(e) {}
   }
 
-  // ── 3. PROFILE MANAGEMENT ───────────────────────────────────────────
-  function loadUserProfile() {
-    let user = null;
-    try {
-      const saved = localStorage.getItem('amabellepeau_user');
-      if (saved) user = JSON.parse(saved);
-    } catch(e) {}
-
-    // Fallback: check latest placed order
-    if (!user) {
-      try {
-        const latestOrder = localStorage.getItem('abp_latest_order');
-        if (latestOrder) {
-          const o = JSON.parse(latestOrder);
-          if (o.customerName) {
-            user = {
-              name: o.customerName,
-              phone: o.phone || '',
-              email: o.email || '',
-              commune: o.commune || 'Abidjan'
-            };
-          }
-        }
-      } catch(e) {}
-    }
-
-    if (user && user.name) {
-      const parts = user.name.trim().split(' ');
-      const firstName = parts[0] || 'Client';
-      const lastName = parts.slice(1).join(' ') || '';
-
-      document.getElementById('userName').textContent = user.name;
-      document.getElementById('avatarInitials').textContent = ((firstName[0] || '') + (lastName[0] || firstName[1] || '')).toUpperCase() || 'AB';
-      if (user.email) document.getElementById('userEmail').textContent = user.email;
-
-      const fnInput = document.getElementById('profileFirstName');
-      if (fnInput) fnInput.value = firstName;
-
-      const lnInput = document.getElementById('profileLastName');
-      if (lnInput) lnInput.value = lastName;
-
-      const emailInput = document.getElementById('profileEmail');
-      if (emailInput && user.email) emailInput.value = user.email;
-
-      const phoneInput = document.getElementById('profilePhone');
-      if (phoneInput && user.phone) phoneInput.value = user.phone;
+  // ── 3. PROFILE, ADDRESSES & REFERRAL MANAGEMENT ─────────────────────
+  function renderProfileReferralBox(user) {
+    const box = document.getElementById('profileReferralBox');
+    if (!box || !user) return;
+    if (user.referredByCode) {
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <strong style="color:#1B4D1E;">🤝 Parrain / Ambassadeur lié :</strong>
+            <span style="font-family:monospace;font-weight:700;background:#fff;border:1px dashed #C9A84C;padding:2px 8px;border-radius:4px;color:#997316;">${user.referredByCode}</span>
+            ${user.referredByPartnerName ? `<span style="color:#555;">(${user.referredByPartnerName})</span>` : ''}
+          </div>
+          <span style="font-size:11px;color:#1B4D1E;font-weight:700;">✓ Vos commandes sont suivies automatiquement</span>
+        </div>
+      `;
+    } else {
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <span style="color:#555;">Vous avez un code influenceur ou parrain ? Associez-le à votre compte :</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="text" id="profileReferralInput" class="form-input" placeholder="Ex: JEANN73" style="width:140px;padding:6px 10px;text-transform:uppercase;font-family:monospace;font-weight:700;"/>
+            <button type="button" class="btn btn-primary btn-sm" onclick="linkReferralFromProfile()">Associer</button>
+          </div>
+        </div>
+      `;
     }
   }
 
+  function linkReferralFromProfile() {
+    const inp = document.getElementById('profileReferralInput');
+    const code = inp ? inp.value.trim().toUpperCase() : '';
+    const user = getActiveClientSession();
+    if (!code || !user || typeof AdminStore === 'undefined') return;
+    const linkRes = AdminStore.linkClientReferralAccount({
+      customerId: user.id,
+      customerName: user.name,
+      phone: user.phone,
+      email: user.email,
+      commune: user.commune || '',
+      promoCode: code
+    });
+    if (!linkRes.valid) {
+      showAccountToast(linkRes.message || 'Code parrain non reconnu.');
+      return;
+    }
+    const r = linkRes.referral;
+    user.referredByCode = r.code;
+    user.referredByPartnerId = r.partnerId;
+    user.referredByPartnerName = r.partnerName;
+    user.referredByCodeMode = r.codeMode || 'both';
+    user.referredAt = new Date().toISOString();
+    localStorage.setItem('amabellepeau_user', JSON.stringify(user));
+    if (AdminStore.updateClientAccount) {
+      AdminStore.updateClientAccount(user.email || user.id, {
+        referredByCode: user.referredByCode,
+        referredByPartnerId: user.referredByPartnerId,
+        referredByPartnerName: user.referredByPartnerName,
+        referredByCodeMode: user.referredByCodeMode,
+        referredAt: user.referredAt
+      });
+    }
+    renderProfileReferralBox(user);
+    showAccountToast('Code parrain ' + r.code + ' associé à votre compte ✓');
+  }
+
+  function renderAddressesList() {
+    const container = document.getElementById('addressesListContainer');
+    if (!container) return;
+    const user = getActiveClientSession();
+    const addresses = (user && Array.isArray(user.addresses)) ? user.addresses : [];
+
+    if (addresses.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state" style="padding: var(--space-8) var(--space-4);">
+          <div class="empty-icon">📍</div>
+          <h3 style="font-family:var(--font-display); font-size:18px; margin-bottom:6px;">Aucune adresse enregistrée</h3>
+          <p style="color:var(--color-text-muted); font-size:13px; max-width:380px; margin:0 auto 16px;">
+            Ajoutez une adresse de livraison à Abidjan pour finaliser vos prochaines commandes en un clic.
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" onclick="showAddAddressModal()">+ Ajouter ma première adresse</button>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = addresses.map((addr, idx) => `
+      <div class="address-card">
+        <div>
+          <div class="label">${addr.label || '📍 Adresse de livraison'}</div>
+          <div style="font-weight:700; color:var(--color-green-deep);">${addr.commune || 'Abidjan'}</div>
+          <div style="font-size:var(--text-sm); color:var(--color-text-muted); margin-top:2px;">${addr.details || ''}</div>
+          ${addr.phone ? `<div style="font-size:var(--text-xs); color:var(--color-text-muted); margin-top:4px;">📞 ${addr.phone}</div>` : ''}
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+          ${addr.isDefault ? '<span class="status status-payment_received" style="font-size:10px;">Par défaut</span>' : `<button type="button" class="btn btn-ghost btn-sm" style="font-size:11px;" onclick="setDefaultAddress(${idx})">Définir par défaut</button>`}
+          <button type="button" class="btn btn-ghost btn-sm" style="font-size:11px;color:var(--color-error);" onclick="removeClientAddress(${idx})">Supprimer</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function persistUserAddresses(addresses) {
+    const user = getActiveClientSession();
+    if (!user) return;
+    user.addresses = addresses;
+    localStorage.setItem('amabellepeau_user', JSON.stringify(user));
+    if (typeof AdminStore !== 'undefined' && typeof AdminStore.updateClientAccount === 'function') {
+      AdminStore.updateClientAccount(user.email || user.id, { addresses });
+    }
+    renderAddressesList();
+  }
+
+  function showAddAddressModal() {
+    const user = getActiveClientSession();
+    if (!user) return;
+    const label = prompt('Libellé de l\'adresse (ex: Domicile, Bureau) :', '🏠 Domicile');
+    if (label === null) return;
+    const commune = prompt('Commune & Quartier à Abidjan (ex: Cocody Angré) :', user.commune || '');
+    if (!commune || !commune.trim()) return;
+    const details = prompt('Rue / Immeuble / Point de repère :', '') || '';
+
+    const addresses = Array.isArray(user.addresses) ? [...user.addresses] : [];
+    addresses.push({
+      id: 'addr-' + Date.now(),
+      label: (label || '📍 Adresse').trim(),
+      commune: commune.trim(),
+      details: details.trim(),
+      phone: user.phone || '',
+      isDefault: addresses.length === 0
+    });
+    persistUserAddresses(addresses);
+    showAccountToast('Adresse ajoutée avec succès ✓');
+  }
+
+  function setDefaultAddress(idx) {
+    const user = getActiveClientSession();
+    if (!user || !Array.isArray(user.addresses)) return;
+    const updated = user.addresses.map((a, i) => ({ ...a, isDefault: i === idx }));
+    persistUserAddresses(updated);
+    showAccountToast('Adresse par défaut mise à jour.');
+  }
+
+  function removeClientAddress(idx) {
+    const user = getActiveClientSession();
+    if (!user || !Array.isArray(user.addresses)) return;
+    const updated = user.addresses.filter((_, i) => i !== idx);
+    if (updated.length > 0 && !updated.some(a => a.isDefault)) updated[0].isDefault = true;
+    persistUserAddresses(updated);
+    showAccountToast('Adresse supprimée.');
+  }
+
+  function loadUserProfile() {
+    const user = getActiveClientSession();
+    if (!user) return;
+
+    const parts = (user.name || '').trim().split(/\s+/);
+    const firstName = user.firstName || parts[0] || 'Client';
+    const lastName = user.lastName || parts.slice(1).join(' ') || '';
+    const displayName = (firstName + ' ' + lastName).trim() || user.name || 'Client AMABELLEPEAU';
+
+    document.getElementById('userName').textContent = displayName;
+    document.getElementById('avatarInitials').textContent = ((firstName[0] || '') + (lastName[0] || firstName[1] || '')).toUpperCase() || 'AB';
+    document.getElementById('userEmail').textContent = user.email || '';
+
+    const fnInput = document.getElementById('profileFirstName');
+    if (fnInput) fnInput.value = firstName === 'Client' && !user.firstName ? '' : firstName;
+
+    const lnInput = document.getElementById('profileLastName');
+    if (lnInput) lnInput.value = lastName;
+
+    const emailInput = document.getElementById('profileEmail');
+    if (emailInput) emailInput.value = user.email || '';
+
+    const phoneInput = document.getElementById('profilePhone');
+    if (phoneInput) phoneInput.value = user.phone || '';
+
+    const zoneInput = document.getElementById('profileZone');
+    if (zoneInput) zoneInput.value = user.commune || '';
+
+    renderProfileReferralBox(user);
+    renderAddressesList();
+  }
+
   function saveProfile() {
+    const user = getActiveClientSession();
+    if (!user) return;
     const fn = (document.getElementById('profileFirstName').value || '').trim();
     const ln = (document.getElementById('profileLastName').value || '').trim();
-    const email = (document.getElementById('profileEmail').value || '').trim();
+    const email = (document.getElementById('profileEmail').value || '').trim().toLowerCase();
     const phone = (document.getElementById('profilePhone').value || '').trim();
+    const commune = (document.getElementById('profileZone').value || '').trim();
     const fullName = (fn + ' ' + ln).trim() || 'Client AMABELLEPEAU';
 
     document.getElementById('userName').textContent = fullName;
-    document.getElementById('userEmail').textContent = email || 'client@amabellepeau.ci';
+    document.getElementById('userEmail').textContent = email || '';
     document.getElementById('avatarInitials').textContent = ((fn[0] || '') + (ln[0] || fn[1] || '')).toUpperCase() || 'AB';
 
+    const updated = {
+      ...user,
+      name: fullName,
+      firstName: fn,
+      lastName: ln,
+      email: email,
+      phone: phone,
+      commune: commune,
+      isLoggedIn: true
+    };
     try {
-      localStorage.setItem('amabellepeau_user', JSON.stringify({
-        name: fullName,
-        firstName: fn,
-        lastName: ln,
-        email: email,
-        phone: phone,
-        isLoggedIn: true
-      }));
+      localStorage.setItem('amabellepeau_user', JSON.stringify(updated));
+      if (typeof AdminStore !== 'undefined' && typeof AdminStore.updateClientAccount === 'function') {
+        AdminStore.updateClientAccount(user.email || user.id, {
+          name: fullName,
+          firstName: fn,
+          lastName: ln,
+          email: email,
+          phone: phone,
+          commune: commune
+        });
+      }
     } catch(e) {}
 
     showAccountToast('Profil mis à jour avec succès !');
   }
 
   function logout() {
-    if (confirm('Voulez-vous vraiment vous déconnecter de votre espace client ?')) {
+    if (confirm('Voulez-vous vous déconnecter de votre espace client ?')) {
       try {
         localStorage.removeItem('amabellepeau_user');
       } catch(e) {}
@@ -572,11 +736,16 @@
     }
   }
 
-  // ── 4. ORDERS & INVOICE HISTORY RENDERING ───────────────────────────
+  // ── 4. SCOPED USER ORDERS (Starts blank — excludes seeded demo orders) ──
   function getCustomerOrders() {
+    const user = getActiveClientSession();
+    if (!user) return [];
+
     let list = [];
     if (typeof OrderInvoiceEngine !== 'undefined') {
       list = OrderInvoiceEngine.getAllOrders();
+    } else if (typeof AdminStore !== 'undefined' && typeof AdminStore.getOrders === 'function') {
+      list = AdminStore.getOrders();
     } else {
       try {
         list = JSON.parse(localStorage.getItem('abp_admin_orders') || '[]');
@@ -585,14 +754,21 @@
       }
     }
 
-    if (!Array.isArray(list) || list.length === 0) {
-      try {
-        const latest = localStorage.getItem('abp_latest_order');
-        if (latest) list = [JSON.parse(latest)];
-      } catch(e) {}
-    }
+    const seedDemoIds = new Set(['AB-1048', 'AB-1047', 'AB-1046', 'AB-1045', 'AB-1044']);
+    const userEmail = String(user.email || '').trim().toLowerCase();
+    const userPhone = normalizeClientPhone(user.phone || '');
+    const userId = String(user.id || '');
 
-    return Array.isArray(list) ? list : [];
+    return (Array.isArray(list) ? list : []).filter(o => {
+      if (!o) return false;
+      const oid = String(o.id || o.orderNumber || '');
+      if (seedDemoIds.has(oid)) return false;
+      if (o.customerId && userId && String(o.customerId) === userId) return true;
+      if (o.email && userEmail && String(o.email).trim().toLowerCase() === userEmail) return true;
+      const ordPhone = normalizeClientPhone(o.phone || '');
+      if (ordPhone && userPhone && ordPhone === userPhone) return true;
+      return false;
+    });
   }
 
   function renderOrdersList() {
@@ -700,7 +876,23 @@
     if (!container) return;
 
     const orders = getCustomerOrders();
-    const order = orders.find(o => (o.id || o.orderNumber || '').toUpperCase() === orderId.toUpperCase()) || orders[0];
+    if (orders.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">🚚</div>
+          <h3 style="font-family:var(--font-display); font-size:20px; margin-bottom:8px;">Aucune commande en cours de suivi</h3>
+          <p style="color:var(--color-text-muted); font-size:14px; max-width:400px; margin:0 auto 20px;">
+            Dès que vous passez une commande, vous pourrez suivre sa préparation et sa livraison à Abidjan en direct ici.
+          </p>
+          <a href="catalogue.html" class="btn btn-primary">Parcourir le catalogue</a>
+        </div>
+      `;
+      return;
+    }
+
+    const order = orderId
+      ? (orders.find(o => (o.id || o.orderNumber || '').toUpperCase() === orderId.toUpperCase()) || orders[0])
+      : orders[0];
 
     if (!order) {
       container.innerHTML = `
@@ -779,17 +971,17 @@
     `;
   }
 
-  function showAddAddressModal() {
-    const newAddr = prompt('Entrez votre nouvelle adresse de livraison à Abidjan (Commune, Quartier, Repère) :');
-    if (newAddr && newAddr.trim()) {
-      showAccountToast('Nouvelle adresse enregistrée : ' + newAddr.trim());
-    }
+  function renderTrackingOnInit() {
+    const orders = getCustomerOrders();
+    renderTrackingView(orders.length > 0 ? (orders[0].id || orders[0].orderNumber) : '');
   }
 
   // ── 6. INITIALIZATION ───────────────────────────────────────────────
   window.addEventListener('DOMContentLoaded', () => {
+    if (!getActiveClientSession()) return;
     loadUserProfile();
     renderOrdersList();
+    renderTrackingOnInit();
 
     // Check cart count
     try {
@@ -803,17 +995,13 @@
     const hash = window.location.hash.replace('#', '');
     if (hash && document.getElementById('panel-' + hash)) {
       showPanel(hash);
-      if (hash === 'tracking') {
-        const orders = getCustomerOrders();
-        if (orders.length > 0) renderTrackingView(orders[0].id || orders[0].orderNumber);
-      }
-    } else {
-      // Default to tracking first order if on tracking panel
-      const orders = getCustomerOrders();
-      if (orders.length > 0) {
-        renderTrackingView(orders[0].id || orders[0].orderNumber);
-      }
     }
+  });
+
+  window.addEventListener('abp_orders_updated', () => {
+    if (!getActiveClientSession()) return;
+    renderOrdersList();
+    renderTrackingOnInit();
   });
 </script>
   <!-- Offline Service Worker Registration -->

@@ -16,6 +16,11 @@
   <!-- Main Design System CSS -->
   <link rel="stylesheet" href="css/main.css">
 
+  <!-- Core Stores & Supabase UMD for Client Auth, Referrals & OAuth -->
+  <script src="js/storage-db.js"></script>
+  <script src="js/admin-store.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
   <style>
     /* =====================================================
        AMABELLEPEAU — Auth Page Dedicated Styles
@@ -1010,8 +1015,8 @@
       <div class="navbar-nav">
         <a href="index.html" class="navbar-link">Accueil</a>
         <a href="catalogue.html" class="navbar-link">Catalogue</a>
-        <a href="marques.html" class="navbar-link">Marques</a>
-        <a href="marchands.html" class="navbar-link">Marchands</a>
+        <a href="index.html#marques" class="navbar-link">Marques</a>
+        <a href="index.html#marchands" class="navbar-link">Marchands</a>
         <a href="auth.html" class="navbar-link active" aria-current="page">Mon Compte</a>
         <a href="panier.html" class="navbar-link cart-badge" title="Panier">
           Panier
@@ -1047,8 +1052,8 @@
     <div style="display: flex; flex-direction: column; gap: var(--space-4);">
       <a href="index.html" class="navbar-link" style="font-size: var(--text-lg);">Accueil</a>
       <a href="catalogue.html" class="navbar-link" style="font-size: var(--text-lg);">Catalogue</a>
-      <a href="marques.html" class="navbar-link" style="font-size: var(--text-lg);">Marques</a>
-      <a href="marchands.html" class="navbar-link" style="font-size: var(--text-lg);">Marchands</a>
+      <a href="index.html#marques" class="navbar-link" style="font-size: var(--text-lg);">Marques</a>
+      <a href="index.html#marchands" class="navbar-link" style="font-size: var(--text-lg);">Marchands</a>
       <a href="auth.html" class="navbar-link active" style="font-size: var(--text-lg); color: var(--color-gold);">Mon Compte</a>
       <a href="panier.html" class="navbar-link" style="font-size: var(--text-lg);">Panier</a>
     </div>
@@ -1168,6 +1173,17 @@
            ────────────────────────────────────────────────── -->
       <section class="auth-right-panel" aria-label="Espace authentification">
         <div class="auth-card-inner">
+
+          <!-- Active Session Banner (only visible if already signed in) -->
+          <div id="activeSessionBanner" style="display:none;background:rgba(27,77,30,0.08);border:1px solid rgba(27,77,30,0.3);border-radius:10px;padding:12px 14px;margin-bottom:var(--space-4);font-size:13px;">
+            <div style="font-weight:700;color:#1B4D1E;margin-bottom:6px;">
+              👤 Connecté en tant que <span id="activeSessionName">Client</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a href="compte.html" class="btn btn-primary btn-sm" style="text-decoration:none;">Accéder à mon espace &rarr;</a>
+              <button type="button" id="authDisconnectBtn" class="btn btn-outline btn-sm" style="color:#C0392B;border-color:#C0392B;">Se déconnecter</button>
+            </div>
+          </div>
 
           <!-- Mobile Only Header (Logo on Top when stacked) -->
           <div class="mobile-brand-banner">
@@ -1360,6 +1376,23 @@
                   <div class="auth-error-msg" id="signupPhoneError">Numéro ivoirien invalide (10 chiffres requis, ex: 07 12 34 56 78).</div>
                 </div>
 
+                <!-- Code Parrain / Influenceur (Optionnel) -->
+                <div class="auth-input-group">
+                  <label for="signupReferralCode" class="auth-input-label">
+                    <span>Code Parrain / Influenceur</span>
+                    <span style="font-weight: 400; text-transform: none; color: var(--color-text-muted); font-size: 11px;">Optionnel · Suivi & Remises</span>
+                  </label>
+                  <div class="auth-input-wrapper">
+                    <input type="text" id="signupReferralCode" name="referralCode" class="auth-input" placeholder="Ex: AMABELLE10 ou JEANN73" style="text-transform: uppercase; font-family: monospace; font-weight: 700; letter-spacing: 0.04em;">
+                    <svg class="auth-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
+                      <line x1="7" y1="7" x2="7.01" y2="7"/>
+                    </svg>
+                  </div>
+                  <div id="signupReferralFeedback" style="font-size: 11px; margin-top: 4px; display: none;"></div>
+                  <div class="auth-error-msg" id="signupReferralError">Ce code parrain / influenceur n'est pas valide.</div>
+                </div>
+
                 <!-- Mot de passe + Indicateur de force -->
                 <div class="auth-input-group">
                   <label for="signupPassword" class="auth-input-label">Mot de passe</label>
@@ -1544,8 +1577,8 @@
           <ul class="footer-links">
             <li><a href="index.html" class="footer-link">Accueil</a></li>
             <li><a href="catalogue.html" class="footer-link">Notre Catalogue</a></li>
-            <li><a href="marques.html" class="footer-link">Nos Marques Partenaires</a></li>
-            <li><a href="marchands.html" class="footer-link">Devenir Marchand</a></li>
+            <li><a href="index.html#marques" class="footer-link">Nos Marques Partenaires</a></li>
+            <li><a href="index.html#marchands" class="footer-link">Devenir Marchand</a></li>
             <li><a href="auth.html" class="footer-link">Mon Compte</a></li>
           </ul>
         </div>
@@ -1605,77 +1638,37 @@
        JAVASCRIPT INTERACTIONS & AUTHENTICATION LOGIC
        ===================================================== -->
   <script>
-    /* ==========================================================================
-       SUPABASE CLIENT PLACEHOLDER & AUTH CONFIGURATION
-       To connect your real Supabase instance:
-       1. Replace SUPABASE_URL and SUPABASE_ANON_KEY with your project credentials.
-       2. Uncomment the Supabase library import and implementation functions below.
-       ========================================================================== */
+    const ABP_SUPABASE_URL = 'https://uwtbmntwujtcybusxsen.supabase.co';
+    const ABP_SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV3dGJtbnR3dWp0Y3lidXN4c2VuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMwMzI3MjIsImV4cCI6MjEwODYwODcyMn0.3WaCiwJKpSk1QE4dYnBGxZemqJktsSmzQwICPaV5xao';
+    const supabaseClient = (typeof supabase !== 'undefined' && typeof supabase.createClient === 'function')
+      ? supabase.createClient(ABP_SUPABASE_URL, ABP_SUPABASE_ANON, {
+          auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+        })
+      : null;
 
-    /*
-    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
-
-    const SUPABASE_URL = 'https://YOUR_PROJECT_ID.supabase.co';
-    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-    // 1. Inscription client (Email & Mot de passe)
-    async function supabaseSignUp({ email, password, firstName, lastName, phone }) {
-      const { data, error } = await supabase.auth.signUp({
-        email: email,
-        password: password,
-        options: {
-          data: {
-            first_name: firstName,
-            last_name: lastName,
-            phone: phone,
-            country_code: '+225',
-            role: 'client'
-          }
-        }
-      });
-      if (error) throw error;
-      return data;
+    async function hashClientPassword(pwd) {
+      const str = String(pwd || '');
+      if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('abp_salt_2026:' + str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+      return 'plain:' + btoa(unescape(encodeURIComponent(str)));
     }
 
-    // 2. Connexion client
-    async function supabaseSignIn({ email, password }) {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email,
-        password: password
-      });
-      if (error) throw error;
-      return data;
+    async function isGoogleProviderEnabled() {
+      try {
+        const res = await fetch(ABP_SUPABASE_URL + '/auth/v1/settings', {
+          headers: { apikey: ABP_SUPABASE_ANON }
+        });
+        if (!res.ok) return false;
+        const cfg = await res.json();
+        return Boolean(cfg && cfg.external && cfg.external.google);
+      } catch (e) {
+        return false;
+      }
     }
 
-    // 3. Connexion Sociale Google OAuth
-    async function supabaseSignInWithGoogle() {
-      const { data, error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: window.location.origin + '/index.html'
-        }
-      });
-      if (error) throw error;
-      return data;
-    }
-
-    // 4. Mot de passe oublié (Réinitialisation par email)
-    async function supabaseResetPassword(email) {
-      const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin + '/auth.html#reset'
-      });
-      if (error) throw error;
-      return data;
-    }
-    */
-
-    /* ==========================================================================
-       UI CONTROLLER: Tabs, Validation, Formats & Feedback
-       ========================================================================== */
-
-    document.addEventListener('DOMContentLoaded', () => {
-      // 1. Elements Cache
+    document.addEventListener('DOMContentLoaded', async () => {
       const tabBtnLogin = document.getElementById('tabBtnLogin');
       const tabBtnSignup = document.getElementById('tabBtnSignup');
       const panelLogin = document.getElementById('panelLogin');
@@ -1687,50 +1680,110 @@
       const mobileMenuBtn = document.getElementById('mobileMenuBtn');
       const mobileNav = document.getElementById('mobileNav');
       const closeMobileNavBtn = document.getElementById('closeMobileNavBtn');
-
       const toastContainer = document.getElementById('toastContainer');
 
-      // Forgot Password Modal Elements
       const forgotModalOverlay = document.getElementById('forgotModalOverlay');
       const openForgotModalBtn = document.getElementById('openForgotModalBtn');
       const closeForgotModalBtn = document.getElementById('closeForgotModalBtn');
       const cancelForgotBtn = document.getElementById('cancelForgotBtn');
       const formForgotPassword = document.getElementById('formForgotPassword');
 
-      // ────────────────────────────────────────────────────────────────────────
-      // TOAST NOTIFICATION HELPER (FRENCH)
-      // ────────────────────────────────────────────────────────────────────────
-      function showToast(message, type = 'success', duration = 4000) {
+      // Update cart badge dynamically
+      try {
+        const cart = JSON.parse(localStorage.getItem('amabellepeau_cart') || '[]');
+        const cCount = Array.isArray(cart) ? cart.reduce((a, it) => a + (Number(it.quantity || it.qty) || 1), 0) : 0;
+        const badgeEl = document.getElementById('cartBadgeCount');
+        if (badgeEl) badgeEl.textContent = cCount;
+      } catch (e) {}
+
+      function showToast(message, type = 'success', duration = 4500) {
         const toast = document.createElement('div');
         toast.className = `toast toast-${type}`;
-
-        const iconSvg = type === 'success' 
+        const iconSvg = type === 'success'
           ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#27AE60" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`
           : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#C0392B" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`;
-
-        toast.innerHTML = `
-          <div style="flex-shrink:0;">${iconSvg}</div>
-          <div style="font-size: var(--text-sm); color: var(--color-text); line-height: 1.4;">${message}</div>
-        `;
-
+        toast.innerHTML = `<div style="flex-shrink:0;">${iconSvg}</div><div style="font-size: var(--text-sm); color: var(--color-text); line-height: 1.4;">${message}</div>`;
         toastContainer.appendChild(toast);
-
         setTimeout(() => {
           toast.style.animation = 'fadeOut 0.4s forwards';
           setTimeout(() => toast.remove(), 400);
         }, duration);
       }
 
-      // ────────────────────────────────────────────────────────────────────────
-      // TAB SWITCHING SYSTEM
-      // ────────────────────────────────────────────────────────────────────────
+      // Active session notice + explicit disconnect option
+      function refreshSessionBanner() {
+        const banner = document.getElementById('activeSessionBanner');
+        const nameEl = document.getElementById('activeSessionName');
+        if (!banner || !nameEl) return;
+        try {
+          const raw = localStorage.getItem('amabellepeau_user');
+          const u = raw ? JSON.parse(raw) : null;
+          if (u && u.isLoggedIn) {
+            nameEl.textContent = u.name || u.email || 'Client';
+            banner.style.display = 'block';
+          } else {
+            banner.style.display = 'none';
+          }
+        } catch (e) {
+          banner.style.display = 'none';
+        }
+      }
+      refreshSessionBanner();
+
+      document.getElementById('authDisconnectBtn')?.addEventListener('click', async () => {
+        try { localStorage.removeItem('amabellepeau_user'); } catch (e) {}
+        if (supabaseClient) {
+          try { await supabaseClient.auth.signOut(); } catch (e) {}
+        }
+        refreshSessionBanner();
+        showToast('Session déconnectée. Vous pouvez créer un nouveau compte.', 'success');
+      });
+
+      // Handle Google OAuth return session if returning from Google redirect
+      if (supabaseClient) {
+        try {
+          const { data: sessData } = await supabaseClient.auth.getSession();
+          const oauthUser = sessData && sessData.session && sessData.session.user ? sessData.session.user : null;
+          if (oauthUser && oauthUser.email && window.location.hash.includes('access_token')) {
+            const fullMetaName = (oauthUser.user_metadata && (oauthUser.user_metadata.full_name || oauthUser.user_metadata.name)) || oauthUser.email.split('@')[0];
+            const nameParts = String(fullMetaName).trim().split(/\s+/);
+            const pendingRef = (sessionStorage.getItem('abp_pending_google_referral') || '').trim();
+            if (typeof AdminStore !== 'undefined' && typeof AdminStore.registerClientAccount === 'function') {
+              await AdminStore.syncPartnersFromCloud().catch(() => null);
+              const reg = await AdminStore.registerClientAccount({
+                id: 'cli-g-' + oauthUser.id,
+                firstName: nameParts[0] || '',
+                lastName: nameParts.slice(1).join(' ') || '',
+                name: fullMetaName,
+                email: oauthUser.email,
+                phone: oauthUser.phone || '',
+                referralCode: pendingRef,
+                authProvider: 'google'
+              });
+              if (reg && reg.success) {
+                localStorage.setItem('amabellepeau_user', JSON.stringify(reg.user));
+                sessionStorage.removeItem('abp_pending_google_referral');
+                showToast('Connexion Google réussie ! Redirection...', 'success');
+                setTimeout(() => { window.location.href = 'compte.html'; }, 700);
+                return;
+              }
+            }
+          }
+        } catch (e) {}
+      }
+
+      // Sync latest partners & client accounts from cloud so referral codes validate accurately
+      if (typeof AdminStore !== 'undefined') {
+        AdminStore.syncPartnersFromCloud().catch(() => null);
+        AdminStore.syncClientAccountsFromCloud().catch(() => null);
+      }
+
       function switchTab(target) {
         if (target === 'signup') {
           tabBtnLogin.classList.remove('active');
           tabBtnLogin.setAttribute('aria-selected', 'false');
           tabBtnSignup.classList.add('active');
           tabBtnSignup.setAttribute('aria-selected', 'true');
-
           panelLogin.classList.remove('active');
           panelSignup.classList.add('active');
           window.location.hash = 'signup';
@@ -1739,7 +1792,6 @@
           tabBtnSignup.setAttribute('aria-selected', 'false');
           tabBtnLogin.classList.add('active');
           tabBtnLogin.setAttribute('aria-selected', 'true');
-
           panelSignup.classList.remove('active');
           panelLogin.classList.add('active');
           window.location.hash = 'login';
@@ -1748,33 +1800,86 @@
 
       tabBtnLogin.addEventListener('click', () => switchTab('login'));
       tabBtnSignup.addEventListener('click', () => switchTab('signup'));
-
-      // In-page switch links (e.g., "Pas encore de compte ? Créer un compte")
       document.querySelectorAll('[data-switch]').forEach(link => {
         link.addEventListener('click', (e) => {
           e.preventDefault();
-          const target = link.getAttribute('data-switch');
-          switchTab(target);
+          switchTab(link.getAttribute('data-switch'));
         });
       });
-
-      // Handle direct URL hash: #signup or #login
       if (window.location.hash === '#signup') {
         switchTab('signup');
       }
 
-      // ────────────────────────────────────────────────────────────────────────
-      // PASSWORD VISIBILITY TOGGLE
-      // ────────────────────────────────────────────────────────────────────────
+      // Prefill referral code from URL (?promo= / ?ref= / ?code=) or sticky partner attribution
+      const referralInput = document.getElementById('signupReferralCode');
+      const referralFeedback = document.getElementById('signupReferralFeedback');
+      const referralErr = document.getElementById('signupReferralError');
+
+      function evaluateReferralCodeUI(showErrorMsg) {
+        if (!referralInput || !referralFeedback) return { valid: true, empty: true };
+        const raw = referralInput.value.trim().toUpperCase();
+        referralInput.value = raw;
+        if (!raw) {
+          referralFeedback.style.display = 'none';
+          referralInput.classList.remove('has-error', 'is-valid');
+          if (referralErr) referralErr.classList.remove('visible');
+          return { valid: true, empty: true };
+        }
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.validatePromoCode === 'function') {
+          const check = AdminStore.validatePromoCode(raw);
+          if (check.valid) {
+            referralInput.classList.remove('has-error');
+            referralInput.classList.add('is-valid');
+            if (referralErr) referralErr.classList.remove('visible');
+            referralFeedback.style.display = 'block';
+            referralFeedback.style.color = '#1B4D1E';
+            referralFeedback.style.fontWeight = '700';
+            referralFeedback.textContent = `✓ Code parrain validé : ${check.code} — ${check.label}`;
+            return { valid: true, empty: false, result: check };
+          } else {
+            referralInput.classList.remove('is-valid');
+            if (showErrorMsg) {
+              setError(referralInput, referralErr, check.message || 'Code parrain / influenceur invalide.');
+            }
+            referralFeedback.style.display = 'block';
+            referralFeedback.style.color = '#C0392B';
+            referralFeedback.style.fontWeight = '600';
+            referralFeedback.textContent = check.message || 'Code non reconnu.';
+            return { valid: false, empty: false, message: check.message };
+          }
+        }
+        return { valid: true, empty: false };
+      }
+
+      try {
+        const params = new URLSearchParams(window.location.search);
+        let preRef = params.get('promo') || params.get('ref') || params.get('code') || '';
+        if (!preRef) {
+          const rawSticky = localStorage.getItem('abp_sticky_partner_ref');
+          if (rawSticky) {
+            const parsedSticky = JSON.parse(rawSticky);
+            if (parsedSticky && parsedSticky.code) preRef = parsedSticky.code;
+          }
+        }
+        if (preRef && referralInput) {
+          referralInput.value = String(preRef).trim().toUpperCase();
+          setTimeout(() => evaluateReferralCodeUI(false), 120);
+        }
+      } catch (e) {}
+
+      if (referralInput) {
+        referralInput.addEventListener('input', () => evaluateReferralCodeUI(false));
+        referralInput.addEventListener('blur', () => evaluateReferralCodeUI(false));
+      }
+      window.addEventListener('abp_partners_updated', () => evaluateReferralCodeUI(false));
+
+      // Password Visibility Toggle
       document.querySelectorAll('.auth-input-toggle-pwd').forEach(btn => {
         btn.addEventListener('click', () => {
-          const targetId = btn.getAttribute('data-target');
-          const input = document.getElementById(targetId);
+          const input = document.getElementById(btn.getAttribute('data-target'));
           const eyeOpen = btn.querySelector('.eye-open');
           const eyeClosed = btn.querySelector('.eye-closed');
-
           if (!input) return;
-
           if (input.type === 'password') {
             input.type = 'text';
             eyeOpen.style.display = 'none';
@@ -1787,35 +1892,20 @@
         });
       });
 
-      // ────────────────────────────────────────────────────────────────────────
-      // CÔTE D'IVOIRE PHONE NUMBER FORMATTER (+225)
-      // Formats as: 07 12 34 56 78 (10 digits)
-      // ────────────────────────────────────────────────────────────────────────
+      // Côte d'Ivoire Phone Formatter
       const phoneInput = document.getElementById('signupPhone');
       phoneInput.addEventListener('input', (e) => {
-        // Strip non-digits
         let digits = e.target.value.replace(/\D/g, '');
-
-        // Truncate to maximum 10 digits
-        if (digits.length > 10) {
-          digits = digits.substring(0, 10);
-        }
-
-        // Format as chunks of 2 digits
+        if (digits.length > 10) digits = digits.substring(0, 10);
         let formatted = '';
         for (let i = 0; i < digits.length; i++) {
-          if (i > 0 && i % 2 === 0) {
-            formatted += ' ';
-          }
+          if (i > 0 && i % 2 === 0) formatted += ' ';
           formatted += digits[i];
         }
-
         e.target.value = formatted;
       });
 
-      // ────────────────────────────────────────────────────────────────────────
-      // REAL-TIME PASSWORD STRENGTH INDICATOR
-      // ────────────────────────────────────────────────────────────────────────
+      // Password Strength Indicator
       const signupPassword = document.getElementById('signupPassword');
       const bar1 = document.getElementById('bar1');
       const bar2 = document.getElementById('bar2');
@@ -1826,23 +1916,16 @@
       signupPassword.addEventListener('input', () => {
         const val = signupPassword.value;
         let score = 0;
-
         if (val.length >= 8) score++;
         if (/[A-Z]/.test(val)) score++;
         if (/[0-9]/.test(val)) score++;
         if (/[^A-Za-z0-9]/.test(val) || val.length >= 12) score++;
-
-        // Reset bars
-        [bar1, bar2, bar3, bar4].forEach(b => {
-          b.style.background = 'var(--color-border)';
-        });
-
+        [bar1, bar2, bar3, bar4].forEach(b => { b.style.background = 'var(--color-border)'; });
         if (val.length === 0) {
           strengthLabel.textContent = 'Sécurité : À renseigner';
           strengthLabel.style.color = 'var(--color-text-muted)';
           return;
         }
-
         if (score === 1) {
           bar1.style.background = '#C0392B';
           strengthLabel.textContent = 'Sécurité : Faible';
@@ -1865,38 +1948,28 @@
         }
       });
 
-      // ────────────────────────────────────────────────────────────────────────
-      // VALIDATION HELPERS
-      // ────────────────────────────────────────────────────────────────────────
       function isValidEmail(email) {
         return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
       }
-
       function isValidCIPhone(phone) {
         const clean = phone.replace(/\s+/g, '');
-        // 10 digits starting with 01, 05, 07, etc.
         return clean.length === 10 && /^[0-9]{10}$/.test(clean);
       }
-
       function setError(inputEl, errorEl, message) {
         inputEl.classList.add('has-error');
         inputEl.classList.remove('is-valid');
-        if (message) errorEl.textContent = message;
-        errorEl.classList.add('visible');
+        if (message && errorEl) errorEl.textContent = message;
+        if (errorEl) errorEl.classList.add('visible');
       }
-
       function clearError(inputEl, errorEl) {
         inputEl.classList.remove('has-error');
         inputEl.classList.add('is-valid');
-        errorEl.classList.remove('visible');
+        if (errorEl) errorEl.classList.remove('visible');
       }
 
-      // ────────────────────────────────────────────────────────────────────────
-      // LOGIN FORM SUBMISSION
-      // ────────────────────────────────────────────────────────────────────────
-      formLogin.addEventListener('submit', (e) => {
+      // LOGIN SUBMISSION
+      formLogin.addEventListener('submit', async (e) => {
         e.preventDefault();
-
         const emailInput = document.getElementById('loginEmail');
         const pwdInput = document.getElementById('loginPassword');
         const emailErr = document.getElementById('loginEmailError');
@@ -1904,58 +1977,65 @@
         const submitBtn = document.getElementById('loginSubmitBtn');
 
         let isValid = true;
-
         if (!isValidEmail(emailInput.value.trim())) {
           setError(emailInput, emailErr, 'Veuillez renseigner une adresse email valide.');
           isValid = false;
         } else {
           clearError(emailInput, emailErr);
         }
-
         if (pwdInput.value.trim().length < 6) {
           setError(pwdInput, pwdErr, 'Le mot de passe doit contenir au moins 6 caractères.');
           isValid = false;
         } else {
           clearError(pwdInput, pwdErr);
         }
-
         if (!isValid) return;
 
-        // Button Loading State
         submitBtn.classList.add('is-loading');
         submitBtn.disabled = true;
 
-        // Simulated Supabase SignIn Call
-        setTimeout(() => {
+        try {
+          const emailVal = emailInput.value.trim().toLowerCase();
+          const pwdHash = await hashClientPassword(pwdInput.value);
+          let loggedUser = null;
+
+          if (typeof AdminStore !== 'undefined' && typeof AdminStore.authenticateClientAccount === 'function') {
+            const authRes = await AdminStore.authenticateClientAccount(emailVal, pwdHash);
+            if (!authRes.success) {
+              setError(pwdInput, pwdErr, authRes.message || 'Identifiants invalides.');
+              showToast(authRes.message || 'Email ou mot de passe incorrect.', 'error');
+              submitBtn.classList.remove('is-loading');
+              submitBtn.disabled = false;
+              return;
+            }
+            loggedUser = authRes.user;
+          } else {
+            loggedUser = {
+              id: 'cli-' + Date.now(),
+              email: emailVal,
+              name: emailVal.split('@')[0],
+              addresses: [],
+              isLoggedIn: true
+            };
+          }
+
+          localStorage.setItem('amabellepeau_user', JSON.stringify(loggedUser));
+          showToast('Bienvenue sur AMABELLEPEAU ! Connexion réussie.', 'success');
+          setTimeout(() => { window.location.href = 'compte.html'; }, 700);
+        } catch (err) {
+          showToast('Erreur de connexion : ' + (err.message || err), 'error');
           submitBtn.classList.remove('is-loading');
           submitBtn.disabled = false;
-
-          showToast('Bienvenue sur AMABELLEPEAU ! Connexion réussie.', 'success');
-
-          // Store demo user in localStorage
-          localStorage.setItem('amabellepeau_user', JSON.stringify({
-            email: emailInput.value.trim(),
-            name: emailInput.value.split('@')[0],
-            isLoggedIn: true
-          }));
-
-          // Redirect to index.html after 1.2s
-          setTimeout(() => {
-            window.location.href = 'compte.html';
-          }, 1200);
-        }, 900);
+        }
       });
 
-      // ────────────────────────────────────────────────────────────────────────
-      // SIGNUP FORM SUBMISSION
-      // ────────────────────────────────────────────────────────────────────────
-      formSignup.addEventListener('submit', (e) => {
+      // SIGNUP SUBMISSION (with Blank History + Addresses + Influencer Referral Linking)
+      formSignup.addEventListener('submit', async (e) => {
         e.preventDefault();
-
         const firstNameInput = document.getElementById('signupFirstName');
         const lastNameInput = document.getElementById('signupLastName');
         const emailInput = document.getElementById('signupEmail');
-        const phoneInput = document.getElementById('signupPhone');
+        const phoneInputEl = document.getElementById('signupPhone');
         const pwdInput = document.getElementById('signupPassword');
         const confirmInput = document.getElementById('signupPasswordConfirm');
         const termsInput = document.getElementById('acceptTerms');
@@ -1970,33 +2050,34 @@
         const termsErr = document.getElementById('signupTermsError');
 
         let isValid = true;
-
         if (firstNameInput.value.trim().length < 2) {
           setError(firstNameInput, firstNameErr, 'Veuillez saisir votre prénom.');
           isValid = false;
         } else {
           clearError(firstNameInput, firstNameErr);
         }
-
         if (lastNameInput.value.trim().length < 2) {
           setError(lastNameInput, lastNameErr, 'Veuillez saisir votre nom.');
           isValid = false;
         } else {
           clearError(lastNameInput, lastNameErr);
         }
-
         if (!isValidEmail(emailInput.value.trim())) {
           setError(emailInput, emailErr, 'Adresse email invalide.');
           isValid = false;
         } else {
           clearError(emailInput, emailErr);
         }
-
-        if (!isValidCIPhone(phoneInput.value)) {
-          setError(phoneInput, phoneErr, 'Numéro ivoirien invalide (10 chiffres requis).');
+        if (!isValidCIPhone(phoneInputEl.value)) {
+          setError(phoneInputEl, phoneErr, 'Numéro ivoirien invalide (10 chiffres requis).');
           isValid = false;
         } else {
-          clearError(phoneInput, phoneErr);
+          clearError(phoneInputEl, phoneErr);
+        }
+
+        const refCheck = evaluateReferralCodeUI(true);
+        if (!refCheck.valid) {
+          isValid = false;
         }
 
         if (pwdInput.value.length < 8) {
@@ -2005,73 +2086,110 @@
         } else {
           clearError(pwdInput, pwdErr);
         }
-
         if (confirmInput.value !== pwdInput.value || confirmInput.value === '') {
           setError(confirmInput, confirmErr, 'Les deux mots de passe ne correspondent pas.');
           isValid = false;
         } else {
           clearError(confirmInput, confirmErr);
         }
-
         if (!termsInput.checked) {
           termsErr.classList.add('visible');
           isValid = false;
         } else {
           termsErr.classList.remove('visible');
         }
-
         if (!isValid) return;
 
-        // Button Loading State
         submitBtn.classList.add('is-loading');
         submitBtn.disabled = true;
 
-        // Simulated Supabase SignUp Call
-        setTimeout(() => {
+        try {
+          if (typeof AdminStore !== 'undefined' && AdminStore.syncPartnersFromCloud) {
+            await AdminStore.syncPartnersFromCloud().catch(() => null);
+          }
+          const pwdHash = await hashClientPassword(pwdInput.value);
+          const fn = firstNameInput.value.trim();
+          const ln = lastNameInput.value.trim();
+          const emailVal = emailInput.value.trim().toLowerCase();
+          const phoneVal = '+225 ' + phoneInputEl.value.trim();
+          const refCode = referralInput ? referralInput.value.trim().toUpperCase() : '';
+
+          if (typeof AdminStore !== 'undefined' && typeof AdminStore.registerClientAccount === 'function') {
+            const regRes = await AdminStore.registerClientAccount({
+              firstName: fn,
+              lastName: ln,
+              name: `${fn} ${ln}`,
+              email: emailVal,
+              phone: phoneVal,
+              passwordHash: pwdHash,
+              referralCode: refCode,
+              authProvider: 'email'
+            });
+            if (!regRes.success) {
+              setError(emailInput, emailErr, regRes.message);
+              showToast(regRes.message, 'error');
+              submitBtn.classList.remove('is-loading');
+              submitBtn.disabled = false;
+              return;
+            }
+            localStorage.setItem('amabellepeau_user', JSON.stringify(regRes.user));
+          } else {
+            localStorage.setItem('amabellepeau_user', JSON.stringify({
+              id: 'cli-' + Date.now(),
+              firstName: fn,
+              lastName: ln,
+              name: `${fn} ${ln}`,
+              email: emailVal,
+              phone: phoneVal,
+              addresses: [],
+              referredByCode: refCode || null,
+              isLoggedIn: true
+            }));
+          }
+
+          showToast('Compte créé avec succès ! Redirection vers votre espace client...', 'success');
+          setTimeout(() => { window.location.href = 'compte.html'; }, 800);
+        } catch (err) {
+          showToast('Erreur lors de l\'inscription : ' + (err.message || err), 'error');
           submitBtn.classList.remove('is-loading');
           submitBtn.disabled = false;
-
-          showToast('Votre compte AMABELLEPEAU a été créé avec succès ! Bienvenue.', 'success');
-
-          // Store demo user in localStorage
-          localStorage.setItem('amabellepeau_user', JSON.stringify({
-            email: emailInput.value.trim(),
-            name: `${firstNameInput.value.trim()} ${lastNameInput.value.trim()}`,
-            phone: phoneInput.value.trim(),
-            isLoggedIn: true
-          }));
-
-          // Redirect to index.html after 1.4s
-          setTimeout(() => {
-            window.location.href = 'compte.html';
-          }, 1400);
-        }, 1100);
+        }
       });
 
-      // ────────────────────────────────────────────────────────────────────────
-      // GOOGLE AUTH PLACEHOLDER HANDLERS
-      // ────────────────────────────────────────────────────────────────────────
-      const handleGoogleAuth = () => {
-        showToast('Connexion Google en cours... (Intégration Supabase configurée)', 'success');
-        /*
-        // Calling Supabase OAuth in production:
-        supabaseSignInWithGoogle().catch(err => {
-          showToast(err.message, 'error');
+      // GOOGLE OAUTH HANDLER (checks live Supabase provider status)
+      const handleGoogleAuth = async (isSignupBtn) => {
+        const googleReady = await isGoogleProviderEnabled();
+        if (!googleReady || !supabaseClient) {
+          if (isSignupBtn) switchTab('signup');
+          showToast(
+            'La connexion Google OAuth n\'est pas encore activée sur Supabase (Authentication → Providers → Google). Veuillez utiliser le formulaire email ci-dessus.',
+            'error',
+            6000
+          );
+          return;
+        }
+
+        if (referralInput && referralInput.value.trim()) {
+          sessionStorage.setItem('abp_pending_google_referral', referralInput.value.trim().toUpperCase());
+        }
+        showToast('Redirection vers Google en cours...', 'success');
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: window.location.origin + '/auth.html' }
         });
-        */
+        if (error) {
+          showToast('Erreur Google OAuth : ' + error.message, 'error');
+        }
       };
 
-      document.getElementById('googleLoginBtn').addEventListener('click', handleGoogleAuth);
-      document.getElementById('googleSignupBtn').addEventListener('click', handleGoogleAuth);
+      document.getElementById('googleLoginBtn').addEventListener('click', () => handleGoogleAuth(false));
+      document.getElementById('googleSignupBtn').addEventListener('click', () => handleGoogleAuth(true));
 
-      // ────────────────────────────────────────────────────────────────────────
       // FORGOT PASSWORD MODAL
-      // ────────────────────────────────────────────────────────────────────────
       const openForgotModal = () => {
         forgotModalOverlay.classList.add('active');
         document.getElementById('resetEmail').focus();
       };
-
       const closeForgotModal = () => {
         forgotModalOverlay.classList.remove('active');
         document.getElementById('resetEmailError').classList.remove('visible');
@@ -2080,45 +2198,46 @@
       openForgotModalBtn.addEventListener('click', openForgotModal);
       closeForgotModalBtn.addEventListener('click', closeForgotModal);
       cancelForgotBtn.addEventListener('click', closeForgotModal);
-
       forgotModalOverlay.addEventListener('click', (e) => {
         if (e.target === forgotModalOverlay) closeForgotModal();
       });
 
-      formForgotPassword.addEventListener('submit', (e) => {
+      formForgotPassword.addEventListener('submit', async (e) => {
         e.preventDefault();
         const resetEmail = document.getElementById('resetEmail');
         const resetErr = document.getElementById('resetEmailError');
         const submitBtn = document.getElementById('resetSubmitBtn');
-
         if (!isValidEmail(resetEmail.value.trim())) {
           setError(resetEmail, resetErr, 'Veuillez saisir un email valide.');
           return;
         }
-
         clearError(resetEmail, resetErr);
         submitBtn.disabled = true;
         submitBtn.textContent = 'Envoi...';
-
-        setTimeout(() => {
+        try {
+          if (supabaseClient) {
+            await supabaseClient.auth.resetPasswordForEmail(resetEmail.value.trim(), {
+              redirectTo: window.location.origin + '/auth.html#reset'
+            });
+          }
+          closeForgotModal();
+          showToast(`Instructions envoyées si un compte existe pour ${resetEmail.value.trim()}.`, 'success', 5000);
+          resetEmail.value = '';
+        } catch (err) {
+          showToast('Impossible d\'envoyer l\'email de réinitialisation.', 'error');
+        } finally {
           submitBtn.disabled = false;
           submitBtn.textContent = 'Envoyer le lien';
-          closeForgotModal();
-          showToast(`Un lien de réinitialisation a été envoyé à ${resetEmail.value.trim()}.`, 'success', 5000);
-          resetEmail.value = '';
-        }, 800);
+        }
       });
 
-      // ────────────────────────────────────────────────────────────────────────
       // MOBILE NAVIGATION DRAWER
-      // ────────────────────────────────────────────────────────────────────────
       if (mobileMenuBtn && mobileNav) {
         mobileMenuBtn.addEventListener('click', () => {
           mobileNav.classList.add('active');
           document.body.style.overflow = 'hidden';
           mobileMenuBtn.setAttribute('aria-expanded', 'true');
         });
-
         closeMobileNavBtn.addEventListener('click', () => {
           mobileNav.classList.remove('active');
           document.body.style.overflow = '';

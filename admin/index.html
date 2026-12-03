@@ -3100,10 +3100,10 @@
                 <tr>
                   <td><strong>${c.customerName || 'Client'}</strong></td>
                   <td>${c.phone || c.email || '—'}<div style="font-size:10px;color:#666;">${c.commune || ''}</div></td>
-                  <td><strong>${c.ordersCount || 1}</strong> cmd(s)</td>
+                  <td><strong>${c.ordersCount || 0}</strong> cmd(s)</td>
                   <td>${AdminStore.formatXOF(c.totalSpentNetXof || 0)}</td>
                   <td style="color:var(--color-gold);font-weight:700;">${AdminStore.formatXOF(c.totalCommissionXof || 0)}</td>
-                  <td>${(Number(c.ordersCount || 1) >= 2) ? '<span class="status-badge approved">🔁 Récurrent</span>' : '<span class="status-badge pending">🆕 1er Achat</span>'}</td>
+                  <td>${(Number(c.ordersCount || 0) >= 2) ? '<span class="status-badge approved">🔁 Récurrent</span>' : (Number(c.ordersCount || 0) === 0 ? '<span class="status-badge pending">🤝 Parrainé (Inscrit)</span>' : '<span class="status-badge pending">🆕 1er Achat</span>')}</td>
                 </tr>
               `).join('')}
             </tbody>

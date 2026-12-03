@@ -1219,6 +1219,8 @@ const AdminStore = {
       if (partner) {
         const cfg = this.normalizePartnerCodeConfig(partner);
         const samePartnerPrior = priorCustomer && priorCustomer.partnerId === partner.id;
+        const priorOrders = samePartnerPrior ? Number(priorCustomer.ordersCount || 0) : 0;
+        const isRepeatPurchase = Boolean(samePartnerPrior && priorOrders >= 1);
         return {
           valid: true,
           isPartner: true,
@@ -1231,9 +1233,9 @@ const AdminStore = {
           partnerRole: partner.roleLabel || 'Partenaire',
           discountPercent: cfg.discountPercent,
           commissionPercent: cfg.rate,
-          isRecurringCustomer: Boolean(samePartnerPrior),
-          customerOrderSeq: samePartnerPrior ? (Number(priorCustomer.ordersCount || 1) + 1) : 1,
-          attributionSource: cfg.codeMode === 'rebate_only' ? 'rebate_only' : (samePartnerPrior ? 'code_repeat' : 'code_first')
+          isRecurringCustomer: isRepeatPurchase,
+          customerOrderSeq: samePartnerPrior ? (priorOrders + 1) : 1,
+          attributionSource: cfg.codeMode === 'rebate_only' ? 'rebate_only' : (isRepeatPurchase ? 'code_repeat' : 'code_first')
         };
       }
       return {
@@ -1253,7 +1255,7 @@ const AdminStore = {
       };
     }
 
-    // No explicit code typed: check recurring customer registry first, then sticky referral
+    // No explicit code typed: check linked/recurring customer registry first, then sticky referral
     let stickyRef = null;
     try {
       const rawSticky = localStorage.getItem('abp_sticky_partner_ref');
@@ -1266,7 +1268,9 @@ const AdminStore = {
       if (partner) {
         const cfg = this.normalizePartnerCodeConfig(partner);
         if (cfg.codeMode !== 'rebate_only' && cfg.trackRecurringCustomers) {
-          const isRepeat = Boolean(priorCustomer && priorCustomer.partnerId === partner.id);
+          const samePartnerPrior = Boolean(priorCustomer && priorCustomer.partnerId === partner.id);
+          const priorOrders = samePartnerPrior ? Number(priorCustomer.ordersCount || 0) : 0;
+          const isRepeatPurchase = Boolean(samePartnerPrior && priorOrders >= 1);
           return {
             valid: true,
             isPartner: true,
@@ -1279,15 +1283,94 @@ const AdminStore = {
             partnerRole: partner.roleLabel || 'Partenaire',
             discountPercent: 0, // Auto-attribution without promo code grants tracking without unsolicited price alteration
             commissionPercent: cfg.rate,
-            isRecurringCustomer: isRepeat,
-            customerOrderSeq: isRepeat ? (Number(priorCustomer.ordersCount || 1) + 1) : 1,
-            attributionSource: isRepeat ? 'recurring_auto' : 'sticky_ref'
+            isRecurringCustomer: isRepeatPurchase,
+            customerOrderSeq: samePartnerPrior ? (priorOrders + 1) : 1,
+            attributionSource: isRepeatPurchase ? 'recurring_auto' : (samePartnerPrior && priorCustomer.linkedAtSignUp ? 'signup_referral' : 'sticky_ref')
           };
         }
       }
     }
 
     return null;
+  },
+
+  /**
+   * Links a newly signed-up client account to an influencer/partner referral code.
+   * Creates an attribution entry (ordersCount: 0) so first & recurring orders credit the partner.
+   */
+  linkClientReferralAccount: function(info) {
+    const data = info || {};
+    const rawCode = String(data.promoCode || data.referralCode || '').trim().toUpperCase();
+    if (!rawCode) return { valid: false, message: 'Aucun code saisi.' };
+    const codeResult = this.validatePromoCode(rawCode);
+    if (!codeResult.valid) return codeResult;
+
+    const nowIso = new Date().toISOString();
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('amabellepeau_promo', JSON.stringify(codeResult));
+        if (codeResult.isPartner && codeResult.codeMode !== 'rebate_only' && codeResult.trackRecurringCustomers !== false) {
+          localStorage.setItem('abp_sticky_partner_ref', JSON.stringify({
+            partnerId: codeResult.partnerId,
+            partnerName: codeResult.partnerName,
+            code: codeResult.code,
+            codeMode: codeResult.codeMode,
+            capturedAt: nowIso
+          }));
+        }
+      } catch (e) {}
+    }
+
+    if (codeResult.isPartner && codeResult.partnerId && codeResult.codeMode !== 'rebate_only') {
+      const custKey = this._normalizeCustomerKey({ phone: data.phone, email: data.email });
+      const phoneDigits = this._normalizePhoneDigits(data.phone || '');
+      const emailLow = String(data.email || '').trim().toLowerCase();
+      if (custKey) {
+        const customers = this.getPartnerCustomers();
+        const existing = customers.find(c =>
+          c.customerKey === custKey ||
+          (phoneDigits && c.phoneDigits === phoneDigits) ||
+          (emailLow && c.email && c.email.toLowerCase() === emailLow)
+        );
+        if (!existing) {
+          customers.unshift({
+            id: 'cust-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+            customerKey: custKey,
+            phoneDigits: phoneDigits,
+            phone: data.phone || '',
+            email: data.email || '',
+            customerId: data.customerId || null,
+            customerName: data.customerName || 'Client AMABELLEPEAU',
+            commune: data.commune || '',
+            partnerId: codeResult.partnerId,
+            partnerName: codeResult.partnerName,
+            partnerCode: codeResult.code,
+            linkedAtSignUp: true,
+            linkedAt: nowIso,
+            firstOrderId: null,
+            firstOrderDate: null,
+            lastOrderId: null,
+            lastOrderDate: null,
+            ordersCount: 0,
+            totalSpentNetXof: 0,
+            totalCommissionXof: 0,
+            updatedAt: nowIso
+          });
+          this.savePartnerCustomers(customers);
+
+          const partners = this.getPartners();
+          const partner = partners.find(p => p.id === codeResult.partnerId);
+          if (partner) {
+            const partnerCusts = customers.filter(c => c.partnerId === partner.id);
+            partner.uniqueCustomersCount = partnerCusts.length;
+            partner.updatedAt = nowIso;
+            this.savePartners(partners);
+          }
+        }
+      }
+    }
+
+    return { valid: true, referral: codeResult };
   },
 
   getPartners: function() {
@@ -1649,8 +1732,9 @@ const AdminStore = {
       : null;
 
     const isSamePartnerRepeat = Boolean(priorCustomer && partner && priorCustomer.partnerId === partner.id);
-    const customerOrderSeq = priorCustomer ? (Number(priorCustomer.ordersCount || 1) + 1) : 1;
-    const isRecurringCustomer = isSamePartnerRepeat && cfg.codeMode !== 'rebate_only';
+    const priorOrdersCount = isSamePartnerRepeat ? Number(priorCustomer.ordersCount || 0) : 0;
+    const customerOrderSeq = isSamePartnerRepeat ? (priorOrdersCount + 1) : 1;
+    const isRecurringCustomer = isSamePartnerRepeat && priorOrdersCount >= 1 && cfg.codeMode !== 'rebate_only';
     const attributionSource = order.attributionSource || (
       attribution && attribution.attributionSource
         ? attribution.attributionSource
@@ -1700,9 +1784,13 @@ const AdminStore = {
     // Update recurring customer attribution registry
     if (partner && cfg.codeMode !== 'rebate_only' && !isCancelled && custKey) {
       if (priorCustomer) {
-        priorCustomer.ordersCount = Number(priorCustomer.ordersCount || 1) + 1;
+        priorCustomer.ordersCount = Number(priorCustomer.ordersCount || 0) + 1;
         priorCustomer.totalSpentNetXof = (Number(priorCustomer.totalSpentNetXof) || 0) + netAmount;
         priorCustomer.totalCommissionXof = (Number(priorCustomer.totalCommissionXof) || 0) + commissionAmount;
+        if (!priorCustomer.firstOrderId) {
+          priorCustomer.firstOrderId = orderId;
+          priorCustomer.firstOrderDate = nowIso;
+        }
         priorCustomer.lastOrderId = orderId;
         priorCustomer.lastOrderDate = nowIso;
         priorCustomer.customerName = order.customerName || priorCustomer.customerName;
@@ -1745,7 +1833,7 @@ const AdminStore = {
 
         const partnerCusts = customers.filter(c => c.partnerId === partner.id);
         partner.uniqueCustomersCount = partnerCusts.length;
-        partner.recurringCustomersCount = partnerCusts.filter(c => Number(c.ordersCount || 1) >= 2).length;
+        partner.recurringCustomersCount = partnerCusts.filter(c => Number(c.ordersCount || 0) >= 2).length;
         if (isRecurringCustomer) {
           partner.repeatOrdersCount = (Number(partner.repeatOrdersCount) || 0) + 1;
         }
@@ -2966,6 +3054,204 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     return list;
   },
 
+  // ── Client Accounts Registry (+ Supabase Cloud Sync) ──
+  CLIENT_ACCOUNTS_KEY: 'abp_client_accounts_v1',
+  getClientAccounts: function() {
+    try {
+      const raw = localStorage.getItem(this.CLIENT_ACCOUNTS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  },
+  saveClientAccounts: function(accounts, skipCloudPush) {
+    try {
+      const list = Array.isArray(accounts) ? accounts : [];
+      localStorage.setItem(this.CLIENT_ACCOUNTS_KEY, JSON.stringify(list));
+      if (!skipCloudPush) {
+        this.pushClientAccountsToCloud(list);
+      }
+    } catch (e) {}
+  },
+  pushClientAccountsToCloud: async function(accountsOpt) {
+    if (typeof fetch === 'undefined') return { success: false };
+    try {
+      const cfg = this._getCloudConfig();
+      const accounts = Array.isArray(accountsOpt) ? accountsOpt : this.getClientAccounts();
+      const nowIso = new Date().toISOString();
+      const rows = [{ id: '_client_accounts_directory', data: accounts, updated_at: nowIso }];
+      const payloadJson = JSON.stringify(rows);
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
+        method: 'POST',
+        keepalive: payloadJson.length < 58000,
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: payloadJson
+      });
+      return { success: res.ok };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  },
+  syncClientAccountsFromCloud: async function() {
+    if (this._clientSyncInProgress || typeof fetch === 'undefined') return null;
+    this._clientSyncInProgress = true;
+    try {
+      const cfg = this._getCloudConfig();
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}?id=eq._client_accounts_directory&select=*`, {
+        headers: { 'apikey': cfg.key, 'Authorization': `Bearer ${cfg.key}` }
+      });
+      if (!res.ok) return null;
+      const records = await res.json();
+      const dirRow = Array.isArray(records) ? records.find(r => r.id === '_client_accounts_directory') : null;
+      const localList = this.getClientAccounts();
+      if (dirRow && Array.isArray(dirRow.data)) {
+        const map = new Map();
+        const cloudEmails = new Set();
+        let shouldPushBack = false;
+        localList.forEach(la => { if (la && la.email) map.set(la.email.toLowerCase(), la); });
+        dirRow.data.forEach(ca => {
+          if (!ca || !ca.email) return;
+          const k = ca.email.toLowerCase();
+          cloudEmails.add(k);
+          const la = map.get(k);
+          if (!la) {
+            map.set(k, ca);
+          } else {
+            const ct = ca.updatedAt ? Date.parse(ca.updatedAt) : 0;
+            const lt = la.updatedAt ? Date.parse(la.updatedAt) : 0;
+            if (ct >= lt) map.set(k, { ...la, ...ca });
+            else shouldPushBack = true;
+          }
+        });
+        localList.forEach(la => {
+          if (la && la.email && !cloudEmails.has(la.email.toLowerCase())) shouldPushBack = true;
+        });
+        const merged = Array.from(map.values());
+        this.saveClientAccounts(merged, true);
+        if (shouldPushBack) this.pushClientAccountsToCloud(merged);
+        return merged;
+      } else if (localList.length > 0) {
+        await this.pushClientAccountsToCloud(localList);
+        return localList;
+      }
+      return null;
+    } catch (e) {
+      return null;
+    } finally {
+      this._clientSyncInProgress = false;
+    }
+  },
+  registerClientAccount: async function(payload) {
+    const email = String(payload.email || '').trim().toLowerCase();
+    if (!email) return { success: false, message: 'Email requis.' };
+    await this.syncClientAccountsFromCloud().catch(() => null);
+    const list = this.getClientAccounts();
+    const existingIdx = list.findIndex(a => a.email && a.email.toLowerCase() === email);
+    const nowIso = new Date().toISOString();
+
+    if (existingIdx !== -1 && payload.authProvider !== 'google') {
+      return { success: false, message: 'Un compte existe déjà avec cette adresse email. Veuillez vous connecter.' };
+    }
+
+    let referralInfo = null;
+    const cleanRef = String(payload.referralCode || '').trim().toUpperCase();
+    if (cleanRef) {
+      const linkRes = this.linkClientReferralAccount({
+        customerId: existingIdx !== -1 ? list[existingIdx].id : ('cli-' + Date.now()),
+        customerName: ((payload.firstName || '') + ' ' + (payload.lastName || '')).trim() || email.split('@')[0],
+        phone: payload.phone || '',
+        email: email,
+        commune: payload.commune || '',
+        promoCode: cleanRef
+      });
+      if (!linkRes.valid) {
+        return { success: false, message: linkRes.message || 'Code parrain / influenceur invalide.' };
+      }
+      referralInfo = linkRes.referral;
+    }
+
+    let account;
+    if (existingIdx !== -1) {
+      account = {
+        ...list[existingIdx],
+        firstName: payload.firstName || list[existingIdx].firstName || '',
+        lastName: payload.lastName || list[existingIdx].lastName || '',
+        name: (((payload.firstName || list[existingIdx].firstName || '') + ' ' + (payload.lastName || list[existingIdx].lastName || '')).trim()) || list[existingIdx].name,
+        phone: payload.phone || list[existingIdx].phone || '',
+        authProvider: payload.authProvider || list[existingIdx].authProvider || 'email',
+        updatedAt: nowIso
+      };
+      if (referralInfo) {
+        account.referredByCode = referralInfo.code;
+        account.referredByPartnerId = referralInfo.partnerId;
+        account.referredByPartnerName = referralInfo.partnerName;
+        account.referredByCodeMode = referralInfo.codeMode || 'both';
+        account.referredAt = nowIso;
+      }
+      list[existingIdx] = account;
+    } else {
+      const id = payload.id || ('cli-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5));
+      const fullName = (((payload.firstName || '') + ' ' + (payload.lastName || '')).trim()) || payload.name || email.split('@')[0];
+      account = {
+        id: id,
+        firstName: payload.firstName || '',
+        lastName: payload.lastName || '',
+        name: fullName,
+        email: email,
+        phone: payload.phone || '',
+        commune: payload.commune || '',
+        addresses: [],
+        passwordHash: payload.passwordHash || null,
+        authProvider: payload.authProvider || 'email',
+        referredByCode: referralInfo ? referralInfo.code : null,
+        referredByPartnerId: referralInfo ? referralInfo.partnerId : null,
+        referredByPartnerName: referralInfo ? referralInfo.partnerName : null,
+        referredByCodeMode: referralInfo ? (referralInfo.codeMode || 'both') : null,
+        referredAt: referralInfo ? nowIso : null,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+      list.unshift(account);
+    }
+
+    this.saveClientAccounts(list);
+    const { passwordHash, ...safeUser } = account;
+    return { success: true, user: { ...safeUser, isLoggedIn: true } };
+  },
+  authenticateClientAccount: async function(emailRaw, passwordHash) {
+    const email = String(emailRaw || '').trim().toLowerCase();
+    await this.syncClientAccountsFromCloud().catch(() => null);
+    const list = this.getClientAccounts();
+    const match = list.find(a => a.email && a.email.toLowerCase() === email);
+    if (!match) {
+      return { success: false, message: 'Aucun compte client trouvé avec cette adresse email. Veuillez créer un compte.' };
+    }
+    if (match.passwordHash && passwordHash && match.passwordHash !== passwordHash) {
+      return { success: false, message: 'Mot de passe incorrect.' };
+    }
+    const { passwordHash: _ignored, ...safeUser } = match;
+    return { success: true, user: { ...safeUser, isLoggedIn: true } };
+  },
+  updateClientAccount: function(emailOrId, patch) {
+    const list = this.getClientAccounts();
+    const key = String(emailOrId || '').trim().toLowerCase();
+    const idx = list.findIndex(a => (a.id && a.id.toLowerCase() === key) || (a.email && a.email.toLowerCase() === key));
+    if (idx !== -1) {
+      list[idx] = { ...list[idx], ...patch, updatedAt: new Date().toISOString() };
+      this.saveClientAccounts(list);
+      const { passwordHash, ...safeUser } = list[idx];
+      return { ...safeUser, isLoggedIn: true };
+    }
+    return null;
+  },
+
   syncAllFromCloud: async function() {
     this._lastFullSyncAt = Date.now();
     return Promise.allSettled([
@@ -2974,7 +3260,8 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
       this.syncPartnersFromCloud(),
       this.syncAffiliationLedgersFromCloud(),
       this.syncOrdersFromCloud(),
-      this.syncSubscribersFromCloud()
+      this.syncSubscribersFromCloud(),
+      this.syncClientAccountsFromCloud()
     ]);
   }
 };
