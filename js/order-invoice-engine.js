@@ -117,6 +117,9 @@
     saveOrders: function(orders) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.pushOrdersToCloud === 'function') {
+          AdminStore.pushOrdersToCloud(orders);
+        }
         if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
           window.dispatchEvent(new CustomEvent('abp_orders_updated', { detail: orders }));
         }
@@ -185,19 +188,59 @@
       }
 
       const subtotalVal = Number(orderPayload.subtotal) || Math.max(0, (Number(orderPayload.total) || 0) - (Number(orderPayload.deliveryFee) || 1500));
-      const discountVal = Number(orderPayload.discount) || 0;
+      let promoCodeVal = orderPayload.promoCode ? String(orderPayload.promoCode).trim().toUpperCase() : null;
+      let resolvedPartnerId = orderPayload.partnerId || null;
+      let resolvedPartnerName = orderPayload.partnerName || null;
+      let resolvedDiscountPercent = Number(orderPayload.discountPercent) || 0;
+      let commRateVal = Number(orderPayload.commissionPercent) || 0;
+      let codeModeVal = orderPayload.codeMode || null;
+      let attributionSourceVal = orderPayload.attributionSource || null;
+      let isRecurringCustomerVal = Boolean(orderPayload.isRecurringCustomer);
+      let discountVal = Number(orderPayload.discount) || 0;
+
+      if (typeof AdminStore !== 'undefined' && typeof AdminStore.resolveCustomerAttribution === 'function') {
+        try {
+          const attr = AdminStore.resolveCustomerAttribution({
+            phone: orderPayload.phone,
+            email: orderPayload.email,
+            name: orderPayload.customerName,
+            promoCode: promoCodeVal,
+            partnerId: resolvedPartnerId,
+            discountPercent: resolvedDiscountPercent
+          });
+          if (attr) {
+            promoCodeVal = attr.code || promoCodeVal;
+            resolvedPartnerId = attr.partnerId || resolvedPartnerId;
+            resolvedPartnerName = attr.partnerName || resolvedPartnerName;
+            codeModeVal = attr.codeMode || codeModeVal;
+            attributionSourceVal = attr.attributionSource || attributionSourceVal;
+            isRecurringCustomerVal = Boolean(attr.isRecurringCustomer);
+            if (attr.codeMode === 'tracking_only' || attr.isRecurringAuto) {
+              resolvedDiscountPercent = 0;
+              discountVal = 0;
+            } else if (attr.discountPercent != null) {
+              resolvedDiscountPercent = Number(attr.discountPercent) || 0;
+            }
+            if (attr.codeMode === 'rebate_only') {
+              commRateVal = 0;
+            } else if (attr.commissionPercent != null) {
+              commRateVal = Number(attr.commissionPercent) || 0;
+            }
+          }
+        } catch (e) {}
+      }
+
       const netSubtotalVal = Math.max(0, subtotalVal - discountVal);
-      const promoCodeVal = orderPayload.promoCode ? String(orderPayload.promoCode).trim().toUpperCase() : null;
-      const commRateVal = Number(orderPayload.commissionPercent) || 0;
-      const commAmountVal = (promoCodeVal && orderPayload.partnerId && commRateVal > 0)
+      const commAmountVal = (promoCodeVal && resolvedPartnerId && codeModeVal !== 'rebate_only' && commRateVal > 0)
         ? Math.round((netSubtotalVal * commRateVal) / 100)
-        : (Number(orderPayload.commissionAmount) || 0);
+        : (codeModeVal === 'rebate_only' ? 0 : (Number(orderPayload.commissionAmount) || 0));
 
       const newOrder = {
         id: orderNumber,
         orderNumber: orderNumber,
         date: dateStr,
         createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
         customerName: orderPayload.customerName || 'Client AMABELLEPEAU',
         phone: orderPayload.phone || '',
         email: orderPayload.email || '',
@@ -211,9 +254,12 @@
         netSubtotal: netSubtotalVal,
         total: Number(orderPayload.total) || 0,
         promoCode: promoCodeVal,
-        partnerId: orderPayload.partnerId || null,
-        partnerName: orderPayload.partnerName || null,
-        discountPercent: Number(orderPayload.discountPercent) || 0,
+        codeMode: codeModeVal,
+        attributionSource: attributionSourceVal,
+        isRecurringCustomer: isRecurringCustomerVal,
+        partnerId: resolvedPartnerId,
+        partnerName: resolvedPartnerName,
+        discountPercent: resolvedDiscountPercent,
         commissionPercent: commRateVal,
         commissionAmount: commAmountVal,
         paymentMethod: orderPayload.paymentMethod || 'wave',
@@ -237,13 +283,17 @@
 
       this.saveOrders(orders);
 
-      // Sync promo code sale & partner commission into AdminStore ledger
+      // Sync promo/tracking code sale & partner commission + recurring customer into AdminStore ledger
       if (newOrder.promoCode && typeof AdminStore !== 'undefined' && typeof AdminStore.recordPartnerSale === 'function') {
         try {
           const recordedSale = AdminStore.recordPartnerSale(newOrder);
           if (recordedSale) {
             newOrder.partnerId = recordedSale.partnerId;
             newOrder.partnerName = recordedSale.partnerName;
+            newOrder.codeMode = recordedSale.codeMode;
+            newOrder.attributionSource = recordedSale.attributionSource;
+            newOrder.isRecurringCustomer = recordedSale.isRecurringCustomer;
+            newOrder.customerOrderSeq = recordedSale.customerOrderSeq;
             newOrder.commissionPercent = recordedSale.commissionRate;
             newOrder.commissionAmount = recordedSale.commissionXof;
             this.saveOrders(orders);

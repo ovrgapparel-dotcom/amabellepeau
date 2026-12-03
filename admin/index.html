@@ -1802,24 +1802,41 @@
 
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);">
             <div class="form-group">
+              <label class="form-label">Mode d'Utilisation du Code *</label>
+              <select id="partnerInputCodeMode" class="form-select" onchange="handlePartnerCodeModeChange(this.value)">
+                <option value="both">🏷️ Remise Client + Suivi Ventes & Récurrents (Les deux)</option>
+                <option value="tracking_only">📊 Suivi Ventes, Commissions & Récurrents uniquement (0% remise)</option>
+                <option value="rebate_only">🎟️ Remise Promotionnelle uniquement (0% commission)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Statut du Code & Partenariat</label>
+              <select id="partnerInputStatus" class="form-select">
+                <option value="active">● Actif (Code utilisable en caisse)</option>
+                <option value="inactive">○ Inactif / En pause</option>
+                <option value="suspended">⛔ Suspendu</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);">
+            <div class="form-group">
               <label class="form-label">Taux de Commission Partenaire (%) *</label>
               <input type="number" id="partnerInputRate" class="form-input" value="15" min="0" max="50" step="0.5" required>
-              <span style="font-size:10px;color:var(--color-text-muted);">Barème AMABELLEPEAU standard : 15%</span>
+              <span id="partnerRateHint" style="font-size:10px;color:var(--color-text-muted);">Barème AMABELLEPEAU standard : 15%</span>
             </div>
             <div class="form-group">
               <label class="form-label">Remise Offerte au Client (%) *</label>
               <input type="number" id="partnerInputDiscount" class="form-input" value="5" min="0" max="50" step="0.5" required>
-              <span style="font-size:10px;color:var(--color-text-muted);">Réduction appliquée avec son code (ex: 5% ou 10%)</span>
+              <span id="partnerDiscountHint" style="font-size:10px;color:var(--color-text-muted);">Réduction appliquée avec son code (ex: 5% ou 10%)</span>
             </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Statut du Code & Partenariat</label>
-            <select id="partnerInputStatus" class="form-select">
-              <option value="active">● Actif (Code utilisable en caisse)</option>
-              <option value="inactive">○ Inactif / En pause</option>
-              <option value="suspended">⛔ Suspendu</option>
-            </select>
+          <div class="form-group" style="background:var(--color-surface-alt);padding:10px 12px;border-radius:8px;border:1px solid var(--color-border);">
+            <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12px;font-weight:600;color:var(--color-black);margin:0;">
+              <input type="checkbox" id="partnerInputTrackRecurring" checked style="margin-top:2px;">
+              <span>🔁 Suivre automatiquement les <strong>clients récurrents</strong> (les commandes suivantes du même téléphone/email ou navigateur restent créditées à ce partenaire)</span>
+            </label>
           </div>
         </div>
         <div class="admin-modal-header" style="justify-content:flex-end;gap:var(--space-3);background:var(--color-surface-alt);">
@@ -2528,22 +2545,18 @@
       showAdminToast('Connexion à Supabase Cloud en cours...');
       try {
         await ProductStore.syncFromCloud();
-        if (typeof AdminStore !== 'undefined' && typeof AdminStore.syncMerchantsFromCloud === 'function') {
-          await AdminStore.syncMerchantsFromCloud();
-        }
-        if (typeof AdminStore !== 'undefined' && typeof AdminStore.syncPromotionsFromCloud === 'function') {
-          await AdminStore.syncPromotionsFromCloud();
-        }
-        if (typeof AdminStore !== 'undefined' && typeof AdminStore.syncPartnersFromCloud === 'function') {
-          await AdminStore.syncPartnersFromCloud();
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.syncAllFromCloud === 'function') {
+          await AdminStore.syncAllFromCloud();
         }
         renderAdminProducts();
         renderAdminMerchants();
         renderAdminPromotions();
         renderAdminRepresentatives();
         renderAdminInfluencers();
+        renderAdminOrders();
+        if (typeof renderAdminSubscribers === 'function') renderAdminSubscribers();
         renderOverview();
-        showAdminToast('✓ Synchronisation Cloud (produits, marchands, promos & partenaires) réussie !');
+        showAdminToast('✓ Synchronisation Cloud complète (produits, marchands, commissions, commandes & clients) réussie !');
       } catch(e) {
         showAdminToast('Erreur de synchronisation Cloud: ' + e.message, false);
       } finally {
@@ -2552,20 +2565,19 @@
     }
 
     async function triggerPushAllToCloud() {
-      if (!confirm('Envoyer l\'intégralité du catalogue, des marchands et des promotions vers Supabase pour que tous les appareils et navigateurs soient synchronisés ?')) return;
-      showAdminToast('Envoi du catalogue, des marchands & des promos vers Supabase...');
+      if (!confirm('Envoyer l\'intégralité du catalogue, des marchands, des commissions, des commandes et des promotions vers Supabase pour que tous les appareils et navigateurs soient synchronisés ?')) return;
+      showAdminToast('Envoi complet vers Supabase Cloud...');
       const res = await ProductStore.pushAllToCloud();
-      if (typeof AdminStore !== 'undefined' && typeof AdminStore.pushMerchantsToCloud === 'function') {
-        await AdminStore.pushMerchantsToCloud();
-      }
-      if (typeof AdminStore !== 'undefined' && typeof AdminStore.pushPromotionsToCloud === 'function') {
-        await AdminStore.pushPromotionsToCloud();
-      }
-      if (typeof AdminStore !== 'undefined' && typeof AdminStore.pushPartnersToCloud === 'function') {
-        await AdminStore.pushPartnersToCloud();
+      if (typeof AdminStore !== 'undefined') {
+        if (AdminStore.pushMerchantsToCloud) await AdminStore.pushMerchantsToCloud();
+        if (AdminStore.pushPromotionsToCloud) await AdminStore.pushPromotionsToCloud();
+        if (AdminStore.pushPartnersToCloud) await AdminStore.pushPartnersToCloud();
+        if (AdminStore.pushAffiliationLedgersToCloud) await AdminStore.pushAffiliationLedgersToCloud();
+        if (AdminStore.pushOrdersToCloud) await AdminStore.pushOrdersToCloud();
+        if (AdminStore.pushSubscribersToCloud) await AdminStore.pushSubscribersToCloud();
       }
       if (res && res.success) {
-        showAdminToast(`✓ ${res.count} produits, marchands & promos synchronisés sur le Cloud !`);
+        showAdminToast(`✓ ${res.count} produits, marchands, commissions, commandes & promos synchronisés sur le Cloud !`);
       } else {
         const errMsg = (res && res.error) ? res.error : 'Table app_catalog manquante ou permission RLS';
         showAdminToast('⚠️ ' + errMsg, false);
@@ -2871,6 +2883,7 @@
 
     function renderAdminRepresentatives() {
       const partners = AdminStore.getPartners();
+      const customersAll = (typeof AdminStore.getPartnerCustomers === 'function') ? AdminStore.getPartnerCustomers() : [];
       const totalSales = partners.reduce((a, r) => a + (Number(r.salesVolume) || 0), 0);
       const totalDue = partners.reduce((a, r) => a + (Number(r.commissionDue) || 0), 0);
       const totalPaid = partners.reduce((a, r) => a + (Number(r.paidAmount) || 0), 0);
@@ -2881,9 +2894,22 @@
       document.getElementById('statRepTotalPaid').textContent = new Intl.NumberFormat('fr-FR').format(totalPaid) + ' XOF';
       document.getElementById('statRepTotalPending').textContent = new Intl.NumberFormat('fr-FR').format(totalPending) + ' XOF';
 
+      const modeBadgeMap = {
+        both: { text: '🏷️ Remise + Suivi', bg: 'rgba(27,77,30,0.12)', color: '#1B4D1E' },
+        tracking_only: { text: '📊 Suivi & Récurrents', bg: 'rgba(41,128,185,0.12)', color: '#1F618D' },
+        rebate_only: { text: '🎟️ Remise seule', bg: 'rgba(201,168,76,0.18)', color: '#997316' }
+      };
+
       const body = document.getElementById('representativesTableBody');
       if (body) {
         body.innerHTML = partners.map(r => {
+          const cfg = (typeof AdminStore.normalizePartnerCodeConfig === 'function')
+            ? AdminStore.normalizePartnerCodeConfig(r)
+            : { codeMode: r.codeMode || 'both', discountPercent: r.discountPercent != null ? r.discountPercent : 5, rate: r.rate || 15 };
+          const mb = modeBadgeMap[cfg.codeMode] || modeBadgeMap.both;
+          const partnerCusts = customersAll.filter(c => c.partnerId === r.id);
+          const recurringCount = Math.max(partnerCusts.filter(c => Number(c.ordersCount || 1) >= 2).length, Number(r.recurringCustomersCount) || 0);
+          const uniqueCount = Math.max(partnerCusts.length, Number(r.uniqueCustomersCount) || 0);
           const roleIcon = r.role === 'influencer' ? '🌟' : (r.role === 'reseller' ? '🏪' : '👔');
           const statusColor = r.status === 'active' ? '#27AE60' : '#E67E22';
           const statusTxt = r.status === 'active' ? 'Actif' : (r.status === 'suspended' ? 'Suspendu' : 'Pause');
@@ -2898,16 +2924,20 @@
                 <span style="font-family:monospace;font-weight:700;background:rgba(201,168,76,0.15);padding:3px 8px;border-radius:4px;border:1px dashed var(--color-gold);color:var(--color-gold);cursor:pointer;" title="Cliquer pour copier" onclick="navigator.clipboard.writeText('${r.code}');showAdminToast('Code ${r.code} copié !');">
                   ${r.code} 📋
                 </span><br>
-                <span style="font-size:10px;color:var(--color-text-muted);">Remise client : -${r.discountPercent != null ? r.discountPercent : 5}%</span>
+                <span style="display:inline-block;margin-top:3px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:${mb.bg};color:${mb.color};">${mb.text}</span><br>
+                <span style="font-size:10px;color:var(--color-text-muted);">${cfg.codeMode === 'tracking_only' ? 'Sans remise client' : ('Remise client : -' + cfg.discountPercent + '%')}</span>
               </td>
               <td>
                 <div style="font-size:12px;font-weight:600;">${r.zone || 'Abidjan'}</div>
                 <div style="font-size:11px;color:var(--color-text-muted);">${r.phone || ''}</div>
               </td>
-              <td>${r.salesCount || 0} ventes</td>
+              <td>
+                <div><strong>${r.salesCount || 0}</strong> ventes</div>
+                ${uniqueCount > 0 ? `<div style="font-size:10px;color:#1F618D;font-weight:600;">👥 ${uniqueCount} clients · 🔁 ${recurringCount} récurr.</div>` : (cfg.codeMode === 'rebate_only' && (r.usesCount || 0) > 0 ? `<div style="font-size:10px;color:#997316;">${r.usesCount} util. promo</div>` : '')}
+              </td>
               <td><strong>${new Intl.NumberFormat('fr-FR').format(r.salesVolume || 0)} XOF</strong></td>
               <td>
-                <span class="status-badge approved">${r.rate || 15}%</span><br>
+                <span class="status-badge approved">${cfg.rate}%</span><br>
                 <span style="font-size:11px;color:var(--color-gold);font-weight:700;">${new Intl.NumberFormat('fr-FR').format(r.commissionDue || 0)} XOF</span>
               </td>
               <td style="color:#27AE60;font-weight:700;">${new Intl.NumberFormat('fr-FR').format(r.paidAmount || 0)} XOF</td>
@@ -2967,15 +2997,23 @@
           : (s.status === 'validated'
               ? '<span class="status-badge approved">✅ Livrée & Validée</span>'
               : '<span class="status-badge pending">⏳ En cours livraison</span>');
+        let attrTag = '';
+        if (s.attributionSource === 'recurring_auto') {
+          attrTag = `<span style="display:inline-block;margin-top:2px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:rgba(41,128,185,0.14);color:#1F618D;">♻️ Client récurrent auto (#${s.customerOrderSeq || 2})</span>`;
+        } else if (s.isRecurringCustomer) {
+          attrTag = `<span style="display:inline-block;margin-top:2px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:rgba(39,174,96,0.14);color:#1B4D1E;">🔁 Client récurrent (#${s.customerOrderSeq || 2})</span>`;
+        } else if (s.codeMode === 'rebate_only') {
+          attrTag = '<span style="display:inline-block;margin-top:2px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:rgba(201,168,76,0.16);color:#997316;">🎟️ Remise promo seule</span>';
+        }
         return `
           <tr style="${s.status === 'cancelled' ? 'opacity:0.6;text-decoration:line-through;' : ''}">
             <td style="font-size:12px;">${d}</td>
             <td><a href="../facture.html?id=${encodeURIComponent(s.orderId)}" target="_blank" style="font-weight:700;color:var(--color-forest);text-decoration:underline;">${s.orderId}</a></td>
             <td><span style="font-family:monospace;font-weight:700;color:var(--color-gold);background:rgba(201,168,76,0.12);padding:2px 6px;border-radius:4px;">${s.code}</span></td>
             <td><strong>${s.partnerName}</strong></td>
-            <td>${s.buyerName}<div style="font-size:11px;color:var(--color-text-muted);">${s.buyerPhone || ''}</div></td>
+            <td>${s.buyerName}<div style="font-size:11px;color:var(--color-text-muted);">${s.buyerPhone || ''}</div>${attrTag}</td>
             <td>${AdminStore.formatXOF(s.subtotalXof)}</td>
-            <td style="color:#27AE60;">-${AdminStore.formatXOF(s.discountXof)}</td>
+            <td style="color:#27AE60;">${s.discountXof > 0 ? '-' + AdminStore.formatXOF(s.discountXof) : '—'}</td>
             <td><strong>${AdminStore.formatXOF(s.netAmountXof)}</strong></td>
             <td style="color:var(--color-gold);font-weight:700;">${s.status === 'cancelled' ? '0 XOF' : AdminStore.formatXOF(s.commissionXof)} <span style="font-size:10px;color:var(--color-text-muted);">(${s.commissionRate}%)</span></td>
             <td>${statusBadge}</td>
@@ -3013,25 +3051,31 @@
       const rep = AdminStore.getPartnerReportSummary(partnerId);
       if (!rep) return;
 
-      const { partner, sales, payouts, metrics, whatsappMessage } = rep;
+      const { partner, sales, payouts, customers, metrics, whatsappMessage } = rep;
+      const partnerCustomers = Array.isArray(customers) ? customers : [];
       document.getElementById('reportPartnerModalTitle').textContent = `📊 Rapport Vendeur : ${partner.name} (${partner.code})`;
-      document.getElementById('reportPartnerModalSub').textContent = `${partner.roleLabel || 'Partenaire'} · ${partner.zone || 'Abidjan'} · Tél: ${partner.phone || '—'}`;
+      document.getElementById('reportPartnerModalSub').textContent = `${partner.roleLabel || 'Partenaire'} · ${metrics.modeLabel || ''} · ${partner.zone || 'Abidjan'} · Tél: ${partner.phone || '—'}`;
 
       const body = document.getElementById('partnerReportBody');
       body.innerHTML = `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:16px;">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:16px;">
           <div style="background:#FAF7F2;border:1px solid #E5DDD0;border-radius:10px;padding:12px;">
             <div style="font-size:10px;text-transform:uppercase;color:#666;font-weight:700;">Ventes Attribuées</div>
             <div style="font-size:20px;font-weight:700;color:#0D1A0D;">${metrics.cumulativeSalesCount}</div>
             <div style="font-size:10px;color:#666;">${metrics.deliveredCount} livrées · ${metrics.pendingDeliveryCount} en cours · ${metrics.cancelledCount} annulées</div>
           </div>
+          <div style="background:#F0F7FF;border:1px solid #BFDBFE;border-radius:10px;padding:12px;">
+            <div style="font-size:10px;text-transform:uppercase;color:#1F618D;font-weight:700;">Clients & Récurrents</div>
+            <div style="font-size:20px;font-weight:700;color:#1F618D;">${metrics.recurringCustomersCount} <span style="font-size:12px;font-weight:500;">/ ${metrics.uniqueCustomersCount}</span></div>
+            <div style="font-size:10px;color:#1F618D;">${metrics.repeatOrdersCount} rachats fidèles suivis</div>
+          </div>
           <div style="background:#FAF7F2;border:1px solid #E5DDD0;border-radius:10px;padding:12px;">
             <div style="font-size:10px;text-transform:uppercase;color:#666;font-weight:700;">CA Net Commissionnable</div>
             <div style="font-size:18px;font-weight:700;color:#0D1A0D;">${AdminStore.formatXOF(metrics.cumulativeNetVolumeXof)}</div>
-            <div style="font-size:10px;color:#666;">Hors remise (-${partner.discountPercent || 5}%)</div>
+            <div style="font-size:10px;color:#666;">Hors remise (-${partner.discountPercent != null ? partner.discountPercent : 5}%)</div>
           </div>
           <div style="background:#FAF7F2;border:1px solid #C9A84C;border-radius:10px;padding:12px;">
-            <div style="font-size:10px;text-transform:uppercase;color:#997316;font-weight:700;">Commissions (${partner.rate || 15}%)</div>
+            <div style="font-size:10px;text-transform:uppercase;color:#997316;font-weight:700;">Commissions (${partner.rate != null ? partner.rate : 15}%)</div>
             <div style="font-size:18px;font-weight:700;color:#997316;">${AdminStore.formatXOF(metrics.cumulativeCommissionDueXof)}</div>
             <div style="font-size:10px;color:#666;">Versé : ${AdminStore.formatXOF(metrics.totalPaidXof)}</div>
           </div>
@@ -3043,8 +3087,27 @@
         </div>
 
         <div style="background:#f8f9fa;border-left:4px solid var(--color-gold);padding:10px 14px;border-radius:6px;margin-bottom:16px;font-size:12px;">
-          <strong>Règle de Calcul Contrat (Art. 3 & 4) :</strong> Commission de <strong>${partner.rate || 15}%</strong> calculée sur le montant net facturé (<em>Prix Articles - Remise Client de ${partner.discountPercent || 5}%</em>). Seules les commandes non annulées sont créditées. Paiement mensuel dès 2 000 XOF.
+          <strong>Mode configuré :</strong> ${metrics.modeLabel || 'Remise + Suivi'} · Commission <strong>${partner.rate != null ? partner.rate : 15}%</strong> sur le montant net facturé (Remise client : <strong>${partner.discountPercent || 0}%</strong>). ${partner.trackRecurringCustomers !== false && metrics.codeMode !== 'rebate_only' ? '🔁 Suivi automatique des clients récurrents activé.' : ''}
           ${metrics.trackedOrdersCount > 0 ? `<div style="margin-top:4px;color:#1B4D1E;">Suivi détaillé récent : Brut ${AdminStore.formatXOF(metrics.trackedGrossXof)} − Remise ${AdminStore.formatXOF(metrics.trackedDiscountXof)} = <strong>Net ${AdminStore.formatXOF(metrics.trackedNetXof)}</strong> → Commission calculée : <strong>${AdminStore.formatXOF(metrics.trackedCommissionXof)}</strong></div>` : ''}
+        </div>
+
+        <h4 style="font-size:13px;font-weight:700;margin-bottom:8px;">👥 Clients Attribués & Récurrents (${partnerCustomers.length})</h4>
+        <div class="table-container" style="margin-bottom:16px;border:1px solid var(--color-border);border-radius:8px;">
+          <table class="admin-table" style="font-size:12px;">
+            <thead><tr><th>Client</th><th>Téléphone / Commune</th><th>Commandes</th><th>CA Net</th><th>Commissions</th><th>Statut Client</th></tr></thead>
+            <tbody>
+              ${partnerCustomers.length === 0 ? '<tr><td colspan="6" style="text-align:center;padding:12px;color:var(--color-text-muted);">Aucun client enregistré dans le registre d\'attribution pour le moment.</td></tr>' : partnerCustomers.map(c => `
+                <tr>
+                  <td><strong>${c.customerName || 'Client'}</strong></td>
+                  <td>${c.phone || c.email || '—'}<div style="font-size:10px;color:#666;">${c.commune || ''}</div></td>
+                  <td><strong>${c.ordersCount || 1}</strong> cmd(s)</td>
+                  <td>${AdminStore.formatXOF(c.totalSpentNetXof || 0)}</td>
+                  <td style="color:var(--color-gold);font-weight:700;">${AdminStore.formatXOF(c.totalCommissionXof || 0)}</td>
+                  <td>${(Number(c.ordersCount || 1) >= 2) ? '<span class="status-badge approved">🔁 Récurrent</span>' : '<span class="status-badge pending">🆕 1er Achat</span>'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
         </div>
 
         <h4 style="font-size:13px;font-weight:700;margin-bottom:8px;">🧾 Commandes suivies par le code ${partner.code} (${sales.length})</h4>
@@ -3156,12 +3219,24 @@
 
     function renderAdminInfluencers() {
       const partners = AdminStore.getPartners();
+      const customersAll = (typeof AdminStore.getPartnerCustomers === 'function') ? AdminStore.getPartnerCustomers() : [];
       const badge = document.getElementById('badgeInfCount');
       if (badge) badge.textContent = partners.length;
+
+      const modeLabels = {
+        both: '🏷️ Remise + Suivi',
+        tracking_only: '📊 Suivi & Récurrents',
+        rebate_only: '🎟️ Remise seule'
+      };
 
       const body = document.getElementById('influencersTableBody');
       if (!body) return;
       body.innerHTML = partners.map(inf => {
+        const cfg = (typeof AdminStore.normalizePartnerCodeConfig === 'function')
+          ? AdminStore.normalizePartnerCodeConfig(inf)
+          : { codeMode: inf.codeMode || 'both', discountPercent: inf.discountPercent != null ? inf.discountPercent : 5, rate: inf.rate || 15 };
+        const partnerCusts = customersAll.filter(c => c.partnerId === inf.id);
+        const recurringCount = Math.max(partnerCusts.filter(c => Number(c.ordersCount || 1) >= 2).length, Number(inf.recurringCustomersCount) || 0);
         const roleIcon = inf.role === 'influencer' ? '🌟' : (inf.role === 'reseller' ? '🏪' : '👔');
         const stColor = inf.status === 'active' ? 'approved' : 'pending';
         return `
@@ -3170,6 +3245,7 @@
               <span class="admin-code-pill" title="Cliquer pour copier" onclick="navigator.clipboard.writeText('${inf.code}');showAdminToast('Code ${inf.code} copié !');">
                 <span>${inf.code}</span><span>📋</span>
               </span>
+              <div style="font-size:10px;color:#1F618D;font-weight:700;margin-top:3px;">${modeLabels[cfg.codeMode] || modeLabels.both}</div>
             </td>
             <td>
               <strong>${inf.name}</strong><br>
@@ -3179,9 +3255,12 @@
               <span style="color:var(--color-forest);font-size:12px;">${inf.handle || '@abidjan'}</span><br>
               <span style="font-size:11px;color:var(--color-text-muted);">${inf.zone || inf.phone || ''}</span>
             </td>
-            <td><span class="status-badge approved">-${inf.discountPercent != null ? inf.discountPercent : 5}%</span></td>
-            <td><span class="status-badge approved">${inf.rate || inf.commissionPercent || 15}%</span></td>
-            <td style="white-space:nowrap;"><strong>${inf.salesCount || inf.usesCount || 0}</strong> util.</td>
+            <td><span class="status-badge approved">${cfg.codeMode === 'tracking_only' ? '0% (Suivi)' : ('-' + cfg.discountPercent + '%')}</span></td>
+            <td><span class="status-badge approved">${cfg.codeMode === 'rebate_only' ? '0% (Promo)' : (cfg.rate + '%')}</span></td>
+            <td style="white-space:nowrap;">
+              <strong>${inf.salesCount || inf.usesCount || 0}</strong> util.
+              ${recurringCount > 0 ? `<div style="font-size:10px;color:#1F618D;font-weight:700;">🔁 ${recurringCount} récurr.</div>` : ''}
+            </td>
             <td style="white-space:nowrap;"><strong>${new Intl.NumberFormat('fr-FR').format(inf.salesVolume || inf.salesGenerated || 0)} XOF</strong></td>
             <td style="color:var(--color-gold);font-weight:700;white-space:nowrap;">${new Intl.NumberFormat('fr-FR').format(inf.commissionDue || inf.commissionEarned || 0)} XOF</td>
             <td style="color:${(inf.pendingBalance || 0) > 0 ? '#E74C3C' : '#27AE60'};font-weight:700;white-space:nowrap;">${new Intl.NumberFormat('fr-FR').format(inf.pendingBalance || 0)} XOF</td>
@@ -3199,6 +3278,44 @@
       }).join('');
     }
 
+    function handlePartnerCodeModeChange(mode, preserveValues) {
+      const rateEl = document.getElementById('partnerInputRate');
+      const discEl = document.getElementById('partnerInputDiscount');
+      const recEl = document.getElementById('partnerInputTrackRecurring');
+      const rateHint = document.getElementById('partnerRateHint');
+      const discHint = document.getElementById('partnerDiscountHint');
+      if (!rateEl || !discEl) return;
+
+      if (mode === 'tracking_only') {
+        discEl.value = 0;
+        discEl.disabled = true;
+        rateEl.disabled = false;
+        if (!preserveValues && (!rateEl.value || Number(rateEl.value) === 0)) rateEl.value = 15;
+        if (recEl) { recEl.disabled = false; if (!preserveValues) recEl.checked = true; }
+        if (rateHint) rateHint.textContent = 'Commission partenaire créditée sur chaque vente & client récurrent';
+        if (discHint) discHint.textContent = '0% : aucune remise client, suivi pur des ventes & récurrents';
+      } else if (mode === 'rebate_only') {
+        rateEl.value = 0;
+        rateEl.disabled = true;
+        discEl.disabled = false;
+        if (!preserveValues && (!discEl.value || Number(discEl.value) === 0)) discEl.value = 10;
+        if (recEl) { recEl.checked = false; recEl.disabled = true; }
+        if (rateHint) rateHint.textContent = '0% : mode remise promotionnelle uniquement (sans commission)';
+        if (discHint) discHint.textContent = 'Réduction appliquée pour le client au panier et à la caisse';
+      } else {
+        rateEl.disabled = false;
+        discEl.disabled = false;
+        if (!preserveValues && (!rateEl.value || Number(rateEl.value) === 0)) rateEl.value = 15;
+        if (!preserveValues && (!discEl.value || Number(discEl.value) === 0)) {
+          const rVal = document.getElementById('partnerInputRole')?.value;
+          discEl.value = rVal === 'influencer' ? 10 : 5;
+        }
+        if (recEl) { recEl.disabled = false; if (!preserveValues) recEl.checked = true; }
+        if (rateHint) rateHint.textContent = 'Barème AMABELLEPEAU standard : 15%';
+        if (discHint) discHint.textContent = 'Réduction appliquée avec son code (ex: 5% ou 10%)';
+      }
+    }
+
     function openAddRepModal() {
       openAddPartnerModal('representative');
     }
@@ -3214,8 +3331,15 @@
         ? 'Créer un Code Promo & Ambassadeur'
         : 'Nouveau Représentant / Mandataire Commercial';
       document.getElementById('partnerInputRole').value = defaultRole;
+      if (document.getElementById('partnerInputCodeMode')) {
+        document.getElementById('partnerInputCodeMode').value = 'both';
+      }
       document.getElementById('partnerInputRate').value = 15;
       document.getElementById('partnerInputDiscount').value = defaultRole === 'influencer' ? 10 : 5;
+      if (document.getElementById('partnerInputTrackRecurring')) {
+        document.getElementById('partnerInputTrackRecurring').checked = true;
+      }
+      handlePartnerCodeModeChange('both', true);
       document.getElementById('modalPartnerOverlay').classList.add('active');
       setTimeout(() => { document.getElementById('partnerInputName')?.focus(); }, 60);
     }
@@ -3225,6 +3349,10 @@
       const p = partners.find(x => x.id === id);
       if (!p) return;
 
+      const cfg = (typeof AdminStore.normalizePartnerCodeConfig === 'function')
+        ? AdminStore.normalizePartnerCodeConfig(p)
+        : { codeMode: p.codeMode || 'both', rate: p.rate != null ? p.rate : 15, discountPercent: p.discountPercent != null ? p.discountPercent : 5, trackRecurringCustomers: true };
+
       document.getElementById('editPartnerId').value = p.id;
       document.getElementById('modalPartnerTitle').textContent = 'Modifier le Partenaire : ' + p.name;
       document.getElementById('partnerInputName').value = p.name || '';
@@ -3233,11 +3361,18 @@
       document.getElementById('partnerInputPhone').value = p.phone || '';
       document.getElementById('partnerInputZone').value = p.zone || '';
       document.getElementById('partnerInputHandle').value = p.handle || '';
-      document.getElementById('partnerInputRate').value = p.rate || p.commissionPercent || 15;
-      document.getElementById('partnerInputDiscount').value = p.discountPercent != null ? p.discountPercent : 5;
+      if (document.getElementById('partnerInputCodeMode')) {
+        document.getElementById('partnerInputCodeMode').value = cfg.codeMode;
+      }
+      document.getElementById('partnerInputRate').value = cfg.rate;
+      document.getElementById('partnerInputDiscount').value = cfg.discountPercent;
+      if (document.getElementById('partnerInputTrackRecurring')) {
+        document.getElementById('partnerInputTrackRecurring').checked = cfg.trackRecurringCustomers !== false;
+      }
       if (document.getElementById('partnerInputStatus')) {
         document.getElementById('partnerInputStatus').value = p.status || 'active';
       }
+      handlePartnerCodeModeChange(cfg.codeMode, true);
 
       document.getElementById('modalPartnerOverlay').classList.add('active');
     }
@@ -3311,16 +3446,20 @@
           affiliate: 'Affilié / Prescripteur'
         };
 
+        const codeMode = document.getElementById('partnerInputCodeMode')?.value || 'both';
+        const trackRecurring = Boolean(document.getElementById('partnerInputTrackRecurring')?.checked && codeMode !== 'rebate_only');
         const rawRate = document.getElementById('partnerInputRate').value;
         const rawDisc = document.getElementById('partnerInputDiscount').value;
-        const rateNum = rawRate !== '' ? Math.max(0, Math.min(50, Number(rawRate))) : 15;
-        const discNum = rawDisc !== '' ? Math.max(0, Math.min(50, Number(rawDisc))) : 5;
+        const rateNum = codeMode === 'rebate_only' ? 0 : (rawRate !== '' ? Math.max(0, Math.min(50, Number(rawRate))) : 15);
+        const discNum = codeMode === 'tracking_only' ? 0 : (rawDisc !== '' ? Math.max(0, Math.min(50, Number(rawDisc))) : 5);
 
         const payload = {
           name: nameVal,
           role: role,
           roleLabel: roleLabels[role] || 'Partenaire',
           code: codeVal,
+          codeMode: codeMode,
+          trackRecurringCustomers: trackRecurring,
           phone: (document.getElementById('partnerInputPhone')?.value || '').trim() || '—',
           zone: (document.getElementById('partnerInputZone')?.value || '').trim() || 'Abidjan',
           handle: (document.getElementById('partnerInputHandle')?.value || '').trim() || '@abidjan',
@@ -4001,7 +4140,26 @@
       if (panel && panel.classList.contains('active')) {
         renderAdminPromotions();
       }
+      renderOverview();
     });
+
+    // Live cross-device refresh whenever Supabase sync populates any Admin store
+    let _abpAdminSyncRefreshTimer = null;
+    function scheduleAdminCloudUIRefresh() {
+      if (_abpAdminSyncRefreshTimer) clearTimeout(_abpAdminSyncRefreshTimer);
+      _abpAdminSyncRefreshTimer = setTimeout(() => {
+        if (typeof renderAdminProducts === 'function') renderAdminProducts();
+        if (typeof renderAdminMerchants === 'function') renderAdminMerchants();
+        if (typeof renderAdminRepresentatives === 'function') renderAdminRepresentatives();
+        if (typeof renderAdminInfluencers === 'function') renderAdminInfluencers();
+        if (typeof renderAdminOrders === 'function') renderAdminOrders();
+        if (typeof renderAdminPromotions === 'function') renderAdminPromotions();
+        if (typeof renderAdminSubscribers === 'function') renderAdminSubscribers();
+        if (typeof renderOverview === 'function') renderOverview();
+      }, 40);
+    }
+    ['abp_partners_updated', 'abp_sales_updated', 'abp_payouts_updated', 'abp_partner_customers_updated', 'abp_merchants_updated', 'abp_orders_updated', 'abp_subscribers_updated', 'abp_products_updated']
+      .forEach(evtName => window.addEventListener(evtName, scheduleAdminCloudUIRefresh));
   
 </script>
   <!-- Offline Service Worker Registration -->

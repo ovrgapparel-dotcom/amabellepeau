@@ -723,15 +723,17 @@ const AdminStore = {
         { id: '_merchants_directory', data: cloudSafeMerchants, updated_at: nowIso },
         { id: '_deleted_merchants', data: deletedIds, updated_at: nowIso }
       ];
+      const payloadJson = JSON.stringify(rows);
       const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
         method: 'POST',
+        keepalive: payloadJson.length < 58000,
         headers: {
           'apikey': cfg.key,
           'Authorization': `Bearer ${cfg.key}`,
           'Content-Type': 'application/json',
           'Prefer': 'resolution=merge-duplicates'
         },
-        body: JSON.stringify(rows)
+        body: payloadJson
       });
       if (!res.ok) return { success: false, error: await res.text() };
       return { success: true, count: cloudSafeMerchants.length };
@@ -773,6 +775,7 @@ const AdminStore = {
         const deletedNow = this.getDeletedMerchantIds();
         const localList = this.getMerchants();
         const mergedMap = new Map();
+        const cloudKeys = new Set();
         let shouldPushBack = false;
 
         localList.forEach(lm => {
@@ -785,6 +788,7 @@ const AdminStore = {
           if (!cm || (!cm.id && !cm.slug)) return;
           if (deletedNow.includes(String(cm.id)) || deletedNow.includes(String(cm.slug))) return;
           const k = String(cm.slug || cm.id);
+          cloudKeys.add(k);
           const lm = mergedMap.get(k);
           if (!lm) {
             mergedMap.set(k, cm);
@@ -805,6 +809,16 @@ const AdminStore = {
             }
           }
         });
+
+        if (this._isAdminContext()) {
+          localList.forEach(lm => {
+            if (!lm || (!lm.id && !lm.slug)) return;
+            const k = String(lm.slug || lm.id);
+            if (!deletedNow.includes(String(lm.id)) && !deletedNow.includes(String(lm.slug)) && !cloudKeys.has(k)) {
+              shouldPushBack = true;
+            }
+          });
+        }
 
         const merged = Array.from(mergedMap.values());
         this.saveMerchants(merged, true);
@@ -940,6 +954,7 @@ const AdminStore = {
   DELETED_PARTNERS_KEY: 'abp_deleted_partners_v1',
   PARTNER_SALES_KEY: 'abp_partner_sales_v2',
   PARTNER_PAYOUTS_KEY: 'abp_partner_payouts_v2',
+  PARTNER_CUSTOMERS_KEY: 'abp_partner_customers_v1',
   MIN_PAYOUT_THRESHOLD_XOF: 2000,
 
   getDeletedPartnerIds: function() {
@@ -957,14 +972,98 @@ const AdminStore = {
     return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(Number(amount) || 0)) + ' XOF';
   },
 
+  /**
+   * Resolves canonical promo code mode & numeric rules for any partner object:
+   * - 'both': Buyer discount + partner sales/commission & recurring customer tracking
+   * - 'tracking_only': Partner sales/commission & recurring customer tracking (0% buyer discount)
+   * - 'rebate_only': Buyer promotional discount only (0% partner commission)
+   */
+  normalizePartnerCodeConfig: function(p) {
+    const rawRate = Number(p && p.rate != null ? p.rate : (p && p.commissionPercent != null ? p.commissionPercent : 15));
+    const rawDisc = Number(p && p.discountPercent != null ? p.discountPercent : 5);
+    const safeRate = isNaN(rawRate) ? 15 : Math.max(0, rawRate);
+    const safeDisc = isNaN(rawDisc) ? 5 : Math.max(0, rawDisc);
+
+    let mode = p && p.codeMode ? String(p.codeMode).trim().toLowerCase() : '';
+    if (mode !== 'both' && mode !== 'tracking_only' && mode !== 'rebate_only') {
+      if (safeDisc <= 0 && safeRate > 0) mode = 'tracking_only';
+      else if (safeRate <= 0 && safeDisc > 0) mode = 'rebate_only';
+      else mode = 'both';
+    }
+
+    const effectiveDiscount = mode === 'tracking_only' ? 0 : safeDisc;
+    const effectiveRate = mode === 'rebate_only' ? 0 : safeRate;
+    const trackRecurring = (p && p.trackRecurringCustomers !== undefined)
+      ? Boolean(p.trackRecurringCustomers && mode !== 'rebate_only')
+      : (mode !== 'rebate_only');
+
+    const modeLabels = {
+      both: 'Remise + Suivi & Récurrents',
+      tracking_only: 'Suivi Ventes & Récurrents (0% remise)',
+      rebate_only: 'Remise Promo Seule (0% comm.)'
+    };
+
+    return {
+      codeMode: mode,
+      discountPercent: effectiveDiscount,
+      rate: effectiveRate,
+      trackRecurringCustomers: trackRecurring,
+      modeLabel: modeLabels[mode] || modeLabels.both
+    };
+  },
+
+  _normalizePhoneDigits: function(phone) {
+    let digits = String(phone || '').replace(/[^0-9]/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('00225') && digits.length >= 13) digits = digits.slice(5);
+    else if (digits.startsWith('225') && digits.length >= 11) digits = digits.slice(3);
+    if (digits.length > 10) digits = digits.slice(-10);
+    return digits.length >= 6 ? digits : '';
+  },
+
+  _normalizeCustomerKey: function(info) {
+    if (!info) return '';
+    const phoneKey = this._normalizePhoneDigits(info.phone || info.buyerPhone || '');
+    if (phoneKey) return 'tel:' + phoneKey;
+    const email = String(info.email || '').trim().toLowerCase();
+    if (email && email.includes('@')) return 'mail:' + email;
+    return '';
+  },
+
+  getPartnerCustomers: function() {
+    try {
+      const raw = localStorage.getItem(this.PARTNER_CUSTOMERS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  },
+
+  savePartnerCustomers: function(customers, skipCloudPush) {
+    try {
+      const list = Array.isArray(customers) ? customers : [];
+      localStorage.setItem(this.PARTNER_CUSTOMERS_KEY, JSON.stringify(list));
+      if (!skipCloudPush) {
+        this.pushAffiliationLedgersToCloud(null, null, list);
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('abp_partner_customers_updated', { detail: list }));
+      }
+    } catch (e) {
+      console.warn('savePartnerCustomers error:', e);
+    }
+  },
+
   /** Returns active house promo codes registry */
   getHousePromos: function() {
     return HOUSE_PROMOS;
   },
 
   /**
-   * Validates any promo code against active Partners first, then House Promos.
-   * Returns { valid, isPartner, code, partnerId, partnerName, discountPercent, discountFixed, commissionPercent, label, message }.
+   * Validates any promo/tracking code against active Partners first, then House Promos.
+   * Returns { valid, isPartner, code, codeMode, trackRecurringCustomers, partnerId, partnerName, discountPercent, discountFixed, commissionPercent, label, message }.
    */
   validatePromoCode: function(rawCode) {
     const code = String(rawCode || '').trim().toUpperCase();
@@ -979,19 +1078,30 @@ const AdminStore = {
       if (status !== 'active') {
         return { valid: false, message: `Le code "${code}" est actuellement ${status === 'suspended' ? 'suspendu' : 'inactif'}.` };
       }
-      const disc = Number(match.discountPercent != null ? match.discountPercent : 5);
-      const comm = Number(match.rate != null ? match.rate : (match.commissionPercent != null ? match.commissionPercent : 15));
+      const cfg = this.normalizePartnerCodeConfig(match);
+      let label = '';
+      if (cfg.codeMode === 'tracking_only') {
+        label = `Code suivi partenaire (${match.name} · sans remise client)`;
+      } else if (cfg.codeMode === 'rebate_only') {
+        label = `-${cfg.discountPercent}% (Offre promo ${match.name})`;
+      } else {
+        label = cfg.discountPercent > 0
+          ? `-${cfg.discountPercent}% (Partenaire : ${match.name})`
+          : `Code suivi (${match.name})`;
+      }
       return {
         valid: true,
         isPartner: true,
         code: code,
+        codeMode: cfg.codeMode,
+        trackRecurringCustomers: cfg.trackRecurringCustomers,
         partnerId: match.id,
         partnerName: match.name,
         partnerRole: match.roleLabel || 'Partenaire',
-        discountPercent: disc,
+        discountPercent: cfg.discountPercent,
         discountFixed: 0,
-        commissionPercent: comm,
-        label: disc > 0 ? `-${disc}% (Partenaire : ${match.name})` : `Code suivi (${match.name})`
+        commissionPercent: cfg.rate,
+        label: label
       };
     }
 
@@ -999,6 +1109,8 @@ const AdminStore = {
       return {
         valid: true,
         isPartner: false,
+        codeMode: 'rebate_only',
+        trackRecurringCustomers: false,
         commissionPercent: 0,
         partnerId: null,
         partnerName: null,
@@ -1011,7 +1123,7 @@ const AdminStore = {
 
   /**
    * Computes discount, net commissionable subtotal, and partner commission per Contract Art. 3:
-   * Commission is calculated on net merchandise amount after promo discount (excluding delivery fee).
+   * Respects partner codeMode ('both' | 'tracking_only' | 'rebate_only').
    */
   calculatePromoMetrics: function(subtotalXof, promoObj, fallbackDiscountXof = 0) {
     const subtotal = Math.max(0, Math.round(Number(subtotalXof) || 0));
@@ -1020,13 +1132,20 @@ const AdminStore = {
     let commissionRate = 0;
 
     if (promoObj) {
-      discountPercent = Number(promoObj.discountPercent) || 0;
-      if (discountPercent > 0) {
-        discount = Math.round((subtotal * discountPercent) / 100);
-      } else if (Number(promoObj.discountFixed) > 0) {
-        discount = Math.min(Math.round(Number(promoObj.discountFixed)), subtotal);
+      const mode = promoObj.codeMode || 'both';
+      if (mode === 'tracking_only') {
+        discountPercent = 0;
+        discount = 0;
+      } else {
+        discountPercent = Number(promoObj.discountPercent) || 0;
+        if (discountPercent > 0) {
+          discount = Math.round((subtotal * discountPercent) / 100);
+        } else if (Number(promoObj.discountFixed) > 0) {
+          discount = Math.min(Math.round(Number(promoObj.discountFixed)), subtotal);
+        }
       }
-      if (promoObj.isPartner !== false && (promoObj.partnerId || Number(promoObj.commissionPercent) > 0 || Number(promoObj.rate) > 0)) {
+
+      if (mode !== 'rebate_only' && promoObj.isPartner !== false && (promoObj.partnerId || Number(promoObj.commissionPercent) > 0 || Number(promoObj.rate) > 0)) {
         commissionRate = Number(
           promoObj.commissionPercent != null
             ? promoObj.commissionPercent
@@ -1048,7 +1167,7 @@ const AdminStore = {
     };
   },
 
-  /** Captures ?promo=CODE or ?code=CODE from current page URL and persists it if valid */
+  /** Captures ?promo=CODE / ?code=CODE / ?ref=CODE and stores sticky partner attribution */
   capturePromoFromUrl: function() {
     if (typeof window === 'undefined' || !window.location) return null;
     try {
@@ -1058,9 +1177,116 @@ const AdminStore = {
       const result = this.validatePromoCode(urlCode);
       if (result.valid) {
         localStorage.setItem('amabellepeau_promo', JSON.stringify(result));
+        if (result.isPartner && result.codeMode !== 'rebate_only' && result.trackRecurringCustomers !== false) {
+          localStorage.setItem('abp_sticky_partner_ref', JSON.stringify({
+            partnerId: result.partnerId,
+            partnerName: result.partnerName,
+            code: result.code,
+            codeMode: result.codeMode,
+            capturedAt: new Date().toISOString()
+          }));
+        }
         return result;
       }
     } catch (e) {}
+    return null;
+  },
+
+  /**
+   * Resolves partner attribution & recurring customer status for checkout / order creation.
+   * When no explicit promo code is entered, checks prior customer phone/email attribution and sticky browser ref.
+   */
+  resolveCustomerAttribution: function(info) {
+    const data = info || {};
+    const custKey = this._normalizeCustomerKey({ phone: data.phone, email: data.email });
+    const phoneDigits = this._normalizePhoneDigits(data.phone || '');
+    const emailLow = String(data.email || '').trim().toLowerCase();
+    const customers = this.getPartnerCustomers();
+    const partners = this.getPartners();
+
+    const priorCustomer = customers.find(c =>
+      (custKey && c.customerKey === custKey) ||
+      (phoneDigits && c.phoneDigits === phoneDigits) ||
+      (emailLow && c.email && c.email.toLowerCase() === emailLow)
+    ) || null;
+
+    const explicitCode = data.promoCode ? String(data.promoCode).trim().toUpperCase() : '';
+    if (explicitCode) {
+      const partner = partners.find(p =>
+        (data.partnerId && p.id === data.partnerId) ||
+        (p.code && String(p.code).trim().toUpperCase() === explicitCode)
+      ) || null;
+      if (partner) {
+        const cfg = this.normalizePartnerCodeConfig(partner);
+        const samePartnerPrior = priorCustomer && priorCustomer.partnerId === partner.id;
+        return {
+          valid: true,
+          isPartner: true,
+          isRecurringAuto: false,
+          code: partner.code,
+          codeMode: cfg.codeMode,
+          trackRecurringCustomers: cfg.trackRecurringCustomers,
+          partnerId: partner.id,
+          partnerName: partner.name,
+          partnerRole: partner.roleLabel || 'Partenaire',
+          discountPercent: cfg.discountPercent,
+          commissionPercent: cfg.rate,
+          isRecurringCustomer: Boolean(samePartnerPrior),
+          customerOrderSeq: samePartnerPrior ? (Number(priorCustomer.ordersCount || 1) + 1) : 1,
+          attributionSource: cfg.codeMode === 'rebate_only' ? 'rebate_only' : (samePartnerPrior ? 'code_repeat' : 'code_first')
+        };
+      }
+      return {
+        valid: true,
+        isPartner: false,
+        isRecurringAuto: false,
+        code: explicitCode,
+        codeMode: 'rebate_only',
+        trackRecurringCustomers: false,
+        partnerId: null,
+        partnerName: 'Code Boutique',
+        discountPercent: Number(data.discountPercent) || 0,
+        commissionPercent: 0,
+        isRecurringCustomer: false,
+        customerOrderSeq: 1,
+        attributionSource: 'house_promo'
+      };
+    }
+
+    // No explicit code typed: check recurring customer registry first, then sticky referral
+    let stickyRef = null;
+    try {
+      const rawSticky = localStorage.getItem('abp_sticky_partner_ref');
+      if (rawSticky) stickyRef = JSON.parse(rawSticky);
+    } catch (e) {}
+
+    const targetPartnerId = (priorCustomer && priorCustomer.partnerId) || (stickyRef && stickyRef.partnerId) || null;
+    if (targetPartnerId) {
+      const partner = partners.find(p => p.id === targetPartnerId && String(p.status || 'active').toLowerCase() === 'active');
+      if (partner) {
+        const cfg = this.normalizePartnerCodeConfig(partner);
+        if (cfg.codeMode !== 'rebate_only' && cfg.trackRecurringCustomers) {
+          const isRepeat = Boolean(priorCustomer && priorCustomer.partnerId === partner.id);
+          return {
+            valid: true,
+            isPartner: true,
+            isRecurringAuto: true,
+            code: partner.code,
+            codeMode: cfg.codeMode,
+            trackRecurringCustomers: true,
+            partnerId: partner.id,
+            partnerName: partner.name,
+            partnerRole: partner.roleLabel || 'Partenaire',
+            discountPercent: 0, // Auto-attribution without promo code grants tracking without unsolicited price alteration
+            commissionPercent: cfg.rate,
+            isRecurringCustomer: isRepeat,
+            customerOrderSeq: isRepeat ? (Number(priorCustomer.ordersCount || 1) + 1) : 1,
+            attributionSource: isRepeat ? 'recurring_auto' : 'sticky_ref'
+          };
+        }
+      }
+    }
+
     return null;
   },
 
@@ -1081,7 +1307,18 @@ const AdminStore = {
       list = DEFAULT_PARTNERS.filter(p => !deletedIds.includes(String(p.id))).map(p => ({ ...p }));
       this.savePartners(list, true);
     }
-    return list;
+
+    return list.map(p => {
+      const cfg = this.normalizePartnerCodeConfig(p);
+      return {
+        ...p,
+        codeMode: cfg.codeMode,
+        trackRecurringCustomers: cfg.trackRecurringCustomers,
+        discountPercent: cfg.discountPercent,
+        rate: cfg.rate,
+        commissionPercent: cfg.rate
+      };
+    });
   },
 
   savePartners: function(data, skipCloudPush) {
@@ -1112,15 +1349,17 @@ const AdminStore = {
         { id: '_partners_directory', data: rawPartners, updated_at: nowIso },
         { id: '_deleted_partners', data: deletedIds, updated_at: nowIso }
       ];
+      const payloadJson = JSON.stringify(rows);
       const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
         method: 'POST',
+        keepalive: payloadJson.length < 58000,
         headers: {
           'apikey': cfg.key,
           'Authorization': `Bearer ${cfg.key}`,
           'Content-Type': 'application/json',
           'Prefer': 'resolution=merge-duplicates'
         },
-        body: JSON.stringify(rows)
+        body: payloadJson
       });
       if (!res.ok) return { success: false, error: await res.text() };
       return { success: true, count: rawPartners.length };
@@ -1156,6 +1395,7 @@ const AdminStore = {
         const deletedNow = this.getDeletedPartnerIds();
         const localList = this.getPartners();
         const mergedMap = new Map();
+        const cloudIds = new Set();
         let shouldPushBack = false;
 
         localList.forEach(lp => {
@@ -1167,6 +1407,7 @@ const AdminStore = {
         dirRow.data.forEach(cp => {
           if (!cp || !cp.id || deletedNow.includes(String(cp.id))) return;
           const k = String(cp.id);
+          cloudIds.add(k);
           const lp = mergedMap.get(k);
           if (!lp) {
             mergedMap.set(k, cp);
@@ -1175,13 +1416,22 @@ const AdminStore = {
             const lt = lp.updatedAt ? Date.parse(lp.updatedAt) : 0;
             const ctValid = !isNaN(ct) && ct > 0;
             const ltValid = !isNaN(lt) && lt > 0;
-            if ((ctValid && (!ltValid || ct >= lt)) || (!ltValid && !ctValid && (cp.code !== lp.code || cp.status !== lp.status))) {
+            if ((ctValid && (!ltValid || ct >= lt)) || (!ltValid && !ctValid && (cp.code !== lp.code || cp.status !== lp.status || cp.codeMode !== lp.codeMode))) {
               mergedMap.set(k, { ...lp, ...cp });
             } else if (ltValid && (!ctValid || lt > ct) && this._isAdminContext()) {
               shouldPushBack = true;
             }
           }
         });
+
+        // Push back any locally-created partner missing from Supabase when in Admin context
+        if (this._isAdminContext()) {
+          localList.forEach(lp => {
+            if (lp && lp.id && !deletedNow.includes(String(lp.id)) && !cloudIds.has(String(lp.id))) {
+              shouldPushBack = true;
+            }
+          });
+        }
 
         const merged = Array.from(mergedMap.values());
         this.savePartners(merged, true);
@@ -1228,19 +1478,24 @@ const AdminStore = {
       p.code = p.code + Math.floor(10 + Math.random() * 89);
     }
 
-    const rate = Number(p.rate != null ? p.rate : (p.commissionPercent != null ? p.commissionPercent : 15));
-    p.rate = rate;
-    p.commissionPercent = rate;
-    p.discountPercent = Number(p.discountPercent != null ? p.discountPercent : 5);
+    const cfg = this.normalizePartnerCodeConfig(p);
+    p.codeMode = cfg.codeMode;
+    p.trackRecurringCustomers = cfg.trackRecurringCustomers;
+    p.rate = cfg.rate;
+    p.commissionPercent = cfg.rate;
+    p.discountPercent = cfg.discountPercent;
     p.salesCount = Number(p.salesCount || 0);
-    p.usesCount = p.salesCount;
+    p.usesCount = Number(p.usesCount != null ? p.usesCount : p.salesCount);
     p.salesVolume = Number(p.salesVolume || 0);
     p.salesGenerated = p.salesVolume;
-    p.commissionDue = p.commissionDue != null ? Number(p.commissionDue) : Math.round(p.salesVolume * (rate / 100));
+    p.commissionDue = p.commissionDue != null ? Number(p.commissionDue) : Math.round(p.salesVolume * (cfg.rate / 100));
     p.commissionEarned = p.commissionDue;
     p.paidAmount = Number(p.paidAmount || 0);
     p.paidCommission = p.paidAmount;
     p.pendingBalance = Math.max(0, p.commissionDue - p.paidAmount);
+    p.uniqueCustomersCount = Number(p.uniqueCustomersCount || 0);
+    p.recurringCustomersCount = Number(p.recurringCustomersCount || 0);
+    p.repeatOrdersCount = Number(p.repeatOrdersCount || 0);
     p.status = p.status || 'active';
     p.joinedDate = p.joinedDate || nowIso.split('T')[0];
     p.updatedAt = p.updatedAt || nowIso;
@@ -1266,19 +1521,25 @@ const AdminStore = {
       list[idx] = Object.assign({}, prev, data);
       const p = list[idx];
       if (p.code) p.code = String(p.code).trim().toUpperCase();
-      const rate = Number(p.rate != null ? p.rate : (p.commissionPercent != null ? p.commissionPercent : 15));
-      const rateChanged = rate !== Number(prev.rate != null ? prev.rate : prev.commissionPercent);
+
+      const cfg = this.normalizePartnerCodeConfig(p);
+      const prevRate = Number(prev.rate != null ? prev.rate : prev.commissionPercent);
+      const rateChanged = cfg.rate !== prevRate;
       const volChanged = data.salesVolume !== undefined || data.salesGenerated !== undefined;
 
-      p.rate = rate;
-      p.commissionPercent = rate;
-      p.discountPercent = Number(p.discountPercent != null ? p.discountPercent : 5);
+      p.codeMode = cfg.codeMode;
+      p.trackRecurringCustomers = cfg.trackRecurringCustomers;
+      p.rate = cfg.rate;
+      p.commissionPercent = cfg.rate;
+      p.discountPercent = cfg.discountPercent;
       p.salesVolume = Number(p.salesVolume != null ? p.salesVolume : (p.salesGenerated || 0));
       p.salesGenerated = p.salesVolume;
       p.salesCount = Number(p.salesCount != null ? p.salesCount : (p.usesCount || 0));
-      p.usesCount = p.salesCount;
-      if (rateChanged || volChanged || p.commissionDue == null) {
-        p.commissionDue = Math.round(p.salesVolume * (rate / 100));
+      p.usesCount = Number(p.usesCount != null ? p.usesCount : p.salesCount);
+      if (cfg.codeMode === 'rebate_only') {
+        p.commissionDue = Number(p.commissionDue || 0);
+      } else if (rateChanged || volChanged || p.commissionDue == null) {
+        p.commissionDue = Math.round(p.salesVolume * (cfg.rate / 100));
       }
       p.commissionEarned = p.commissionDue;
       p.paidAmount = Number(p.paidAmount != null ? p.paidAmount : (p.paidCommission || 0));
@@ -1304,7 +1565,7 @@ const AdminStore = {
     return list;
   },
 
-  // ── Partner Sales Ledger (Order-level tracking for promo codes) ──
+  // ── Partner Sales, Payouts & Recurring Customers Ledgers + Cloud Sync ──
   getPartnerSales: function() {
     try {
       const s = localStorage.getItem(this.PARTNER_SALES_KEY);
@@ -1316,9 +1577,12 @@ const AdminStore = {
     return [...DEFAULT_PARTNER_SALES];
   },
 
-  savePartnerSales: function(sales) {
+  savePartnerSales: function(sales, skipCloudPush) {
     try {
       localStorage.setItem(this.PARTNER_SALES_KEY, JSON.stringify(sales));
+      if (!skipCloudPush) {
+        this.pushAffiliationLedgersToCloud(sales, null, null);
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('abp_sales_updated', { detail: sales }));
       }
@@ -1328,12 +1592,19 @@ const AdminStore = {
   },
 
   /**
-   * Records a promo code sale from a customer order (idempotent by orderId).
-   * Calculates net base and commission per Contract Art. 3 and credits the partner.
+   * Records a promo/tracking code sale from a customer order (idempotent by orderId).
+   * Supports all 3 codeModes ('both', 'tracking_only', 'rebate_only') and updates recurring customer ledger.
    */
   recordPartnerSale: function(order) {
-    if (!order || !order.promoCode) return null;
-    const code = String(order.promoCode).trim().toUpperCase();
+    if (!order) return null;
+    const attribution = (!order.promoCode && (order.phone || order.email))
+      ? this.resolveCustomerAttribution({ phone: order.phone, email: order.email, name: order.customerName })
+      : null;
+
+    const effectiveCode = order.promoCode || (attribution && attribution.code) || null;
+    if (!effectiveCode) return null;
+
+    const code = String(effectiveCode).trim().toUpperCase();
     const orderId = String(order.id || order.orderNumber || ('ABP-' + Date.now()));
 
     const sales = this.getPartnerSales();
@@ -1345,34 +1616,73 @@ const AdminStore = {
     const partners = this.getPartners();
     const partner = partners.find(p =>
       (order.partnerId && p.id === order.partnerId) ||
+      (attribution && attribution.partnerId && p.id === attribution.partnerId) ||
       (p.code && String(p.code).trim().toUpperCase() === code)
     ) || null;
 
+    const cfg = partner ? this.normalizePartnerCodeConfig(partner) : {
+      codeMode: 'rebate_only',
+      discountPercent: Number(order.discountPercent) || 0,
+      rate: 0,
+      trackRecurringCustomers: false
+    };
+
     const subtotal = Number(order.subtotal) || 0;
-    const discount = Number(order.discount) || 0;
+    const discount = cfg.codeMode === 'tracking_only' ? 0 : (Number(order.discount) || 0);
     const netAmount = Math.max(0, subtotal - discount);
-    const rate = partner
-      ? Number(order.commissionPercent != null ? order.commissionPercent : (partner.rate != null ? partner.rate : 15))
+    const rate = (partner && cfg.codeMode !== 'rebate_only')
+      ? Number(order.commissionPercent != null ? order.commissionPercent : cfg.rate)
       : 0;
-    const commissionAmount = partner ? Math.round((netAmount * rate) / 100) : 0;
+    const commissionAmount = (partner && cfg.codeMode !== 'rebate_only' && rate > 0)
+      ? Math.round((netAmount * rate) / 100)
+      : 0;
+
+    const custKey = this._normalizeCustomerKey({ phone: order.phone, email: order.email });
+    const phoneDigits = this._normalizePhoneDigits(order.phone || '');
+    const customers = this.getPartnerCustomers();
+    const priorCustomer = custKey
+      ? customers.find(c =>
+          c.customerKey === custKey ||
+          (phoneDigits && c.phoneDigits === phoneDigits) ||
+          (order.email && c.email && c.email.toLowerCase() === String(order.email).trim().toLowerCase())
+        )
+      : null;
+
+    const isSamePartnerRepeat = Boolean(priorCustomer && partner && priorCustomer.partnerId === partner.id);
+    const customerOrderSeq = priorCustomer ? (Number(priorCustomer.ordersCount || 1) + 1) : 1;
+    const isRecurringCustomer = isSamePartnerRepeat && cfg.codeMode !== 'rebate_only';
+    const attributionSource = order.attributionSource || (
+      attribution && attribution.attributionSource
+        ? attribution.attributionSource
+        : (cfg.codeMode === 'rebate_only' ? 'rebate_only' : (isRecurringCustomer ? 'code_repeat' : 'code_first'))
+    );
 
     const status = String(order.orderStatus || 'payment_received');
     const isCancelled = (status === 'cancelled' || status === 'refunded');
     const isDelivered = (status === 'delivered' || status === 'order_delivered');
+    const nowIso = new Date().toISOString();
 
     const saleEntry = {
       id: 'sale-' + orderId,
       orderId: orderId,
-      date: order.createdAt || new Date().toISOString(),
+      date: order.createdAt || nowIso,
+      updatedAt: nowIso,
       code: code,
+      codeMode: cfg.codeMode,
+      attributionSource: attributionSource,
+      isRecurringAuto: Boolean(attribution && attribution.isRecurringAuto),
+      isRecurringCustomer: isRecurringCustomer,
+      customerOrderSeq: customerOrderSeq,
+      customerKey: custKey,
       partnerId: partner ? partner.id : null,
       partnerName: partner ? partner.name : 'Code Boutique',
       partnerRole: partner ? (partner.roleLabel || 'Partenaire') : 'Offre Plateforme',
       buyerName: order.customerName || 'Client',
       buyerPhone: order.phone || '',
+      buyerEmail: order.email || '',
       commune: order.commune || 'Abidjan',
       subtotalXof: subtotal,
-      discountPercent: Number(order.discountPercent) || 0,
+      discountPercent: cfg.codeMode === 'tracking_only' ? 0 : (Number(order.discountPercent) || cfg.discountPercent || 0),
       discountXof: discount,
       netAmountXof: netAmount,
       deliveryFeeXof: Number(order.deliveryFee) || 0,
@@ -1382,23 +1692,69 @@ const AdminStore = {
       orderStatus: status,
       paymentMethod: order.paymentMethod || 'wave',
       status: isCancelled ? 'cancelled' : (isDelivered ? 'validated' : 'pending_delivery'),
-      credited: Boolean(partner && !isCancelled)
+      credited: Boolean(partner && cfg.codeMode !== 'rebate_only' && !isCancelled)
     };
 
     sales.unshift(saleEntry);
-    this.savePartnerSales(sales);
+
+    // Update recurring customer attribution registry
+    if (partner && cfg.codeMode !== 'rebate_only' && !isCancelled && custKey) {
+      if (priorCustomer) {
+        priorCustomer.ordersCount = Number(priorCustomer.ordersCount || 1) + 1;
+        priorCustomer.totalSpentNetXof = (Number(priorCustomer.totalSpentNetXof) || 0) + netAmount;
+        priorCustomer.totalCommissionXof = (Number(priorCustomer.totalCommissionXof) || 0) + commissionAmount;
+        priorCustomer.lastOrderId = orderId;
+        priorCustomer.lastOrderDate = nowIso;
+        priorCustomer.customerName = order.customerName || priorCustomer.customerName;
+        priorCustomer.commune = order.commune || priorCustomer.commune;
+        priorCustomer.updatedAt = nowIso;
+      } else {
+        customers.unshift({
+          id: 'cust-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+          customerKey: custKey,
+          phoneDigits: phoneDigits,
+          phone: order.phone || '',
+          email: order.email || '',
+          customerName: order.customerName || 'Client',
+          commune: order.commune || 'Abidjan',
+          partnerId: partner.id,
+          partnerName: partner.name,
+          partnerCode: partner.code,
+          firstOrderId: orderId,
+          firstOrderDate: nowIso,
+          lastOrderId: orderId,
+          lastOrderDate: nowIso,
+          ordersCount: 1,
+          totalSpentNetXof: netAmount,
+          totalCommissionXof: commissionAmount,
+          updatedAt: nowIso
+        });
+      }
+      this.savePartnerCustomers(customers, true);
+    }
 
     if (partner && !isCancelled) {
-      partner.salesCount = (Number(partner.salesCount) || 0) + 1;
-      partner.usesCount = partner.salesCount;
-      partner.salesVolume = (Number(partner.salesVolume) || 0) + netAmount;
-      partner.salesGenerated = partner.salesVolume;
-      partner.commissionDue = (Number(partner.commissionDue) || 0) + commissionAmount;
-      partner.commissionEarned = partner.commissionDue;
-      partner.pendingBalance = Math.max(0, partner.commissionDue - (Number(partner.paidAmount) || 0));
+      partner.usesCount = (Number(partner.usesCount != null ? partner.usesCount : partner.salesCount) || 0) + 1;
+      if (cfg.codeMode !== 'rebate_only') {
+        partner.salesCount = (Number(partner.salesCount) || 0) + 1;
+        partner.salesVolume = (Number(partner.salesVolume) || 0) + netAmount;
+        partner.salesGenerated = partner.salesVolume;
+        partner.commissionDue = (Number(partner.commissionDue) || 0) + commissionAmount;
+        partner.commissionEarned = partner.commissionDue;
+        partner.pendingBalance = Math.max(0, partner.commissionDue - (Number(partner.paidAmount) || 0));
+
+        const partnerCusts = customers.filter(c => c.partnerId === partner.id);
+        partner.uniqueCustomersCount = partnerCusts.length;
+        partner.recurringCustomersCount = partnerCusts.filter(c => Number(c.ordersCount || 1) >= 2).length;
+        if (isRecurringCustomer) {
+          partner.repeatOrdersCount = (Number(partner.repeatOrdersCount) || 0) + 1;
+        }
+      }
+      partner.updatedAt = nowIso;
       this.savePartners(partners);
     }
 
+    this.savePartnerSales(sales);
     return saleEntry;
   },
 
@@ -1418,29 +1774,32 @@ const AdminStore = {
 
     sale.orderStatus = newStatus;
     sale.status = isCancelled ? 'cancelled' : (isDelivered ? 'validated' : 'pending_delivery');
+    sale.updatedAt = new Date().toISOString();
 
-    if (sale.partnerId) {
+    if (sale.partnerId && sale.codeMode !== 'rebate_only') {
       const partners = this.getPartners();
       const partner = partners.find(p => p.id === sale.partnerId);
       if (partner) {
         if (isCancelled && sale.credited) {
           partner.salesCount = Math.max(0, (Number(partner.salesCount) || 0) - 1);
-          partner.usesCount = partner.salesCount;
+          partner.usesCount = Math.max(0, (Number(partner.usesCount) || 0) - 1);
           partner.salesVolume = Math.max(0, (Number(partner.salesVolume) || 0) - (Number(sale.netAmountXof) || 0));
           partner.salesGenerated = partner.salesVolume;
           partner.commissionDue = Math.max(0, (Number(partner.commissionDue) || 0) - (Number(sale.commissionXof) || 0));
           partner.commissionEarned = partner.commissionDue;
           partner.pendingBalance = Math.max(0, partner.commissionDue - (Number(partner.paidAmount) || 0));
+          partner.updatedAt = new Date().toISOString();
           sale.credited = false;
           this.savePartners(partners);
         } else if (!isCancelled && !sale.credited) {
           partner.salesCount = (Number(partner.salesCount) || 0) + 1;
-          partner.usesCount = partner.salesCount;
+          partner.usesCount = (Number(partner.usesCount) || 0) + 1;
           partner.salesVolume = (Number(partner.salesVolume) || 0) + (Number(sale.netAmountXof) || 0);
           partner.salesGenerated = partner.salesVolume;
           partner.commissionDue = (Number(partner.commissionDue) || 0) + (Number(sale.commissionXof) || 0);
           partner.commissionEarned = partner.commissionDue;
           partner.pendingBalance = Math.max(0, partner.commissionDue - (Number(partner.paidAmount) || 0));
+          partner.updatedAt = new Date().toISOString();
           sale.credited = true;
           this.savePartners(partners);
         }
@@ -1464,13 +1823,165 @@ const AdminStore = {
     return [...DEFAULT_PARTNER_PAYOUTS];
   },
 
-  savePartnerPayouts: function(payouts) {
+  savePartnerPayouts: function(payouts, skipCloudPush) {
     try {
       localStorage.setItem(this.PARTNER_PAYOUTS_KEY, JSON.stringify(payouts));
+      if (!skipCloudPush) {
+        this.pushAffiliationLedgersToCloud(null, payouts, null);
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('abp_payouts_updated', { detail: payouts }));
       }
     } catch(e) {}
+  },
+
+  pushAffiliationLedgersToCloud: async function(salesOpt, payoutsOpt, customersOpt) {
+    if (typeof fetch === 'undefined') return { success: false, error: 'fetch unavailable' };
+    try {
+      const cfg = this._getCloudConfig();
+      const sales = Array.isArray(salesOpt) ? salesOpt : this.getPartnerSales();
+      const payouts = Array.isArray(payoutsOpt) ? payoutsOpt : this.getPartnerPayouts();
+      const customers = Array.isArray(customersOpt) ? customersOpt : this.getPartnerCustomers();
+      const nowIso = new Date().toISOString();
+      const rows = [
+        { id: '_partner_sales_ledger', data: sales, updated_at: nowIso },
+        { id: '_partner_payouts_ledger', data: payouts, updated_at: nowIso },
+        { id: '_partner_customers_directory', data: customers, updated_at: nowIso }
+      ];
+      const payloadJson = JSON.stringify(rows);
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
+        method: 'POST',
+        keepalive: payloadJson.length < 58000,
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: payloadJson
+      });
+      if (!res.ok) return { success: false, error: await res.text() };
+      return { success: true };
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] pushAffiliationLedgers error:', e);
+      return { success: false, error: e.message };
+    }
+  },
+
+  syncAffiliationLedgersFromCloud: async function() {
+    if (this._ledgersSyncInProgress || typeof fetch === 'undefined') return null;
+    this._ledgersSyncInProgress = true;
+    try {
+      const cfg = this._getCloudConfig();
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}?id=in.(_partner_sales_ledger,_partner_payouts_ledger,_partner_customers_directory)&select=*`, {
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`
+        }
+      });
+      if (!res.ok) return null;
+      const records = await res.json();
+      if (!Array.isArray(records)) return null;
+
+      let shouldPushBack = false;
+
+      // 1. Sales ledger merge by orderId
+      const salesRow = records.find(r => r.id === '_partner_sales_ledger');
+      const localSales = this.getPartnerSales();
+      if (salesRow && Array.isArray(salesRow.data)) {
+        const map = new Map();
+        const cloudIds = new Set();
+        localSales.forEach(ls => { if (ls && (ls.orderId || ls.id)) map.set(String(ls.orderId || ls.id).toUpperCase(), ls); });
+        salesRow.data.forEach(cs => {
+          if (!cs || (!cs.orderId && !cs.id)) return;
+          const k = String(cs.orderId || cs.id).toUpperCase();
+          cloudIds.add(k);
+          const ls = map.get(k);
+          if (!ls) {
+            map.set(k, cs);
+          } else {
+            const ct = cs.updatedAt ? Date.parse(cs.updatedAt) : 0;
+            const lt = ls.updatedAt ? Date.parse(ls.updatedAt) : 0;
+            if (ct >= lt) map.set(k, { ...ls, ...cs });
+            else shouldPushBack = true;
+          }
+        });
+        localSales.forEach(ls => {
+          const k = ls && (ls.orderId || ls.id) ? String(ls.orderId || ls.id).toUpperCase() : '';
+          if (k && !cloudIds.has(k)) shouldPushBack = true;
+        });
+        const mergedSales = Array.from(map.values()).sort((a, b) => Date.parse(b.date || 0) - Date.parse(a.date || 0));
+        this.savePartnerSales(mergedSales, true);
+      } else if (localSales.length > 0 && this._isAdminContext()) {
+        shouldPushBack = true;
+      }
+
+      // 2. Payouts ledger merge by id
+      const payoutsRow = records.find(r => r.id === '_partner_payouts_ledger');
+      const localPayouts = this.getPartnerPayouts();
+      if (payoutsRow && Array.isArray(payoutsRow.data)) {
+        const map = new Map();
+        const cloudIds = new Set();
+        localPayouts.forEach(lp => { if (lp && lp.id) map.set(String(lp.id), lp); });
+        payoutsRow.data.forEach(cp => {
+          if (!cp || !cp.id) return;
+          const k = String(cp.id);
+          cloudIds.add(k);
+          if (!map.has(k)) map.set(k, cp);
+        });
+        localPayouts.forEach(lp => {
+          if (lp && lp.id && !cloudIds.has(String(lp.id))) shouldPushBack = true;
+        });
+        const mergedPayouts = Array.from(map.values()).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        this.savePartnerPayouts(mergedPayouts, true);
+      } else if (localPayouts.length > 0 && this._isAdminContext()) {
+        shouldPushBack = true;
+      }
+
+      // 3. Recurring customers registry merge by customerKey
+      const custRow = records.find(r => r.id === '_partner_customers_directory');
+      const localCusts = this.getPartnerCustomers();
+      if (custRow && Array.isArray(custRow.data)) {
+        const map = new Map();
+        const cloudKeys = new Set();
+        localCusts.forEach(lc => { if (lc && lc.customerKey) map.set(lc.customerKey, lc); });
+        custRow.data.forEach(cc => {
+          if (!cc || !cc.customerKey) return;
+          cloudKeys.add(cc.customerKey);
+          const lc = map.get(cc.customerKey);
+          if (!lc) {
+            map.set(cc.customerKey, cc);
+          } else {
+            const cOrders = Number(cc.ordersCount || 1);
+            const lOrders = Number(lc.ordersCount || 1);
+            const ct = cc.updatedAt ? Date.parse(cc.updatedAt) : 0;
+            const lt = lc.updatedAt ? Date.parse(lc.updatedAt) : 0;
+            if (cOrders > lOrders || (cOrders === lOrders && ct >= lt)) {
+              map.set(cc.customerKey, { ...lc, ...cc });
+            } else if (lOrders > cOrders || lt > ct) {
+              shouldPushBack = true;
+            }
+          }
+        });
+        localCusts.forEach(lc => {
+          if (lc && lc.customerKey && !cloudKeys.has(lc.customerKey)) shouldPushBack = true;
+        });
+        const mergedCusts = Array.from(map.values());
+        this.savePartnerCustomers(mergedCusts, true);
+      } else if (localCusts.length > 0) {
+        shouldPushBack = true;
+      }
+
+      if (shouldPushBack) {
+        this.pushAffiliationLedgersToCloud();
+      }
+      return true;
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] syncAffiliationLedgers error:', e);
+      return null;
+    } finally {
+      this._ledgersSyncInProgress = false;
+    }
   },
 
   recordPayout: function(partnerId, amount, provider = 'wave', reference = '', notes = '') {
@@ -1480,7 +1991,8 @@ const AdminStore = {
     const list = this.getPartners();
     const p = list.find(r => r.id === partnerId);
     if (p) {
-      const dateStr = new Date().toISOString().split('T')[0];
+      const nowIso = new Date().toISOString();
+      const dateStr = nowIso.split('T')[0];
       const refStr = (reference || ('PAY-' + Date.now().toString(36).toUpperCase())).trim();
 
       p.paidAmount = (Number(p.paidAmount) || 0) + numAmount;
@@ -1489,13 +2001,15 @@ const AdminStore = {
       p.lastPayoutDate = dateStr;
       p.lastPayoutProvider = provider;
       p.lastPayoutRef = refStr;
+      p.updatedAt = nowIso;
       this.savePartners(list);
 
-      // Append to payout ledger
+      // Append to payout ledger & sync to cloud
       const payouts = this.getPartnerPayouts();
       payouts.unshift({
         id: 'pay-' + Date.now(),
         date: dateStr,
+        updatedAt: nowIso,
         partnerId: p.id,
         partnerName: p.name,
         code: p.code,
@@ -1513,22 +2027,27 @@ const AdminStore = {
   },
 
   /**
-   * Builds a complete Vendeur / Ambassadeur summary report and formatted WhatsApp statement.
+   * Builds a complete Vendeur / Ambassadeur summary report, recurring customer stats, and WhatsApp statement.
    */
   getPartnerReportSummary: function(partnerId) {
     const partners = this.getPartners();
     const partner = partners.find(p => p.id === partnerId);
     if (!partner) return null;
 
+    const cfg = this.normalizePartnerCodeConfig(partner);
     const codeUpper = String(partner.code || '').toUpperCase();
     const allSales = this.getPartnerSales();
     const sales = allSales.filter(s => s.partnerId === partner.id || (codeUpper && String(s.code || '').toUpperCase() === codeUpper));
     const payouts = this.getPartnerPayouts().filter(py => py.partnerId === partner.id || (codeUpper && String(py.code || '').toUpperCase() === codeUpper));
+    const customers = this.getPartnerCustomers().filter(c => c.partnerId === partner.id);
 
     const activeSales = sales.filter(s => s.status !== 'cancelled');
     const deliveredSales = sales.filter(s => s.status === 'validated');
     const pendingSales = sales.filter(s => s.status === 'pending_delivery');
     const cancelledSales = sales.filter(s => s.status === 'cancelled');
+
+    const recurringCustomers = customers.filter(c => Number(c.ordersCount || 1) >= 2);
+    const repeatOrdersFromSales = activeSales.filter(s => s.isRecurringCustomer || s.isRecurringAuto || Number(s.customerOrderSeq || 1) >= 2).length;
 
     const trackedGrossXof = activeSales.reduce((acc, s) => acc + (Number(s.subtotalXof) || 0), 0);
     const trackedDiscountXof = activeSales.reduce((acc, s) => acc + (Number(s.discountXof) || 0), 0);
@@ -1547,10 +2066,15 @@ const AdminStore = {
     const payoutEligible = pendingBalanceXof >= minThresholdXof;
 
     const metrics = {
+      codeMode: cfg.codeMode,
+      modeLabel: cfg.modeLabel,
       trackedOrdersCount: activeSales.length,
       deliveredCount: deliveredSales.length,
       pendingDeliveryCount: pendingSales.length,
       cancelledCount: cancelledSales.length,
+      uniqueCustomersCount: Math.max(customers.length, Number(partner.uniqueCustomersCount) || 0),
+      recurringCustomersCount: Math.max(recurringCustomers.length, Number(partner.recurringCustomersCount) || 0),
+      repeatOrdersCount: Math.max(repeatOrdersFromSales, Number(partner.repeatOrdersCount) || 0),
       trackedGrossXof,
       trackedDiscountXof,
       trackedNetXof,
@@ -1570,22 +2094,22 @@ const AdminStore = {
     const whatsappMessage = `🌿 *AMABELLEPEAU — RELEVÉ DE COMMISSIONS VENDEUR*
 ----------------------------------------
 👤 *Partenaire :* ${partner.name} (${partner.roleLabel || 'Vendeur Mandaté'})
-🏷️ *Code Promo Personnel :* *${partner.code}*
+🏷️ *Code Personnel :* *${partner.code}* (${cfg.modeLabel})
 📍 *Zone :* ${partner.zone || 'Abidjan'}
 📅 *Date du relevé :* ${new Date().toLocaleDateString('fr-FR')}
 
 📊 *RÉCAPITULATIF CUMULÉ (Art. 3 Contrat) :*
-• Nombre de ventes attribuées : *${cumulativeSalesCount}*
+• Nombre de ventes attribuées : *${cumulativeSalesCount}* (${metrics.recurringCustomersCount} clients récurrents)
 • Chiffre d'affaires Net (hors remise) : *${this.formatXOF(cumulativeNetVolumeXof)}*
-• Taux de commission : *${partner.rate || 15}%* (Remise client : -${partner.discountPercent || 5}%)
+• Taux de commission : *${cfg.rate}%* (Remise client : -${cfg.discountPercent}%)
 • Total Commissions générées : *${this.formatXOF(cumulativeCommissionDueXof)}*
 • Déjà reversé (Wave / OM) : *${this.formatXOF(totalPaidXof)}*
 • *SOLDE NET À PAYER :* *${this.formatXOF(pendingBalanceXof)}*
 
-${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSales.length} actives, ${cancelledSales.length} annulées) :*\n` + sales.slice(0, 5).map(s => `• ${s.orderId} : Net ${this.formatXOF(s.netAmountXof)} → Comm. ${this.formatXOF(s.commissionXof)} (${s.status === 'cancelled' ? 'Annulée' : s.status === 'validated' ? 'Livrée ✓' : 'En cours'})`).join('\n') + '\n\n' : ''}ℹ️ _Rappel Art. 4 : Paiement mensuel au plus tard le 5 du mois suivant dès 2 000 XOF cumulés._
+${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSales.length} actives, ${cancelledSales.length} annulées) :*\n` + sales.slice(0, 5).map(s => `• ${s.orderId} : Net ${this.formatXOF(s.netAmountXof)} → Comm. ${this.formatXOF(s.commissionXof)}${s.isRecurringCustomer ? ' 🔁 Récurrent' : ''} (${s.status === 'cancelled' ? 'Annulée' : s.status === 'validated' ? 'Livrée ✓' : 'En cours'})`).join('\n') + '\n\n' : ''}ℹ️ _Rappel Art. 4 : Paiement mensuel au plus tard le 5 du mois suivant dès 2 000 XOF cumulés._
 *L'équipe AMABELLEPEAU* ✨`;
 
-    return { partner, sales, payouts, metrics, whatsappMessage };
+    return { partner, sales, payouts, customers, metrics, whatsappMessage };
   },
 
   // Proxies for 100% unified backward compatibility
@@ -1597,19 +2121,106 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
   addInfluencer: function(i) { return this.addPartner({ ...i, role: i.role || 'influencer' }); },
   deleteInfluencer: function(id) { return this.deletePartner(id); },
 
-  // ── Orders ──
+  // ── Orders (+ Supabase Cloud Sync) ──
   getOrders: function() {
     try {
       const s = localStorage.getItem('abp_admin_orders');
-      if (s) return JSON.parse(s);
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) return parsed;
+      }
     } catch(e){}
     localStorage.setItem('abp_admin_orders', JSON.stringify(DEFAULT_ORDERS));
-    return DEFAULT_ORDERS;
+    return DEFAULT_ORDERS.map(o => ({ ...o }));
   },
-  saveOrders: function(data) {
-    localStorage.setItem('abp_admin_orders', JSON.stringify(data));
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('abp_orders_updated', { detail: data }));
+  saveOrders: function(data, skipCloudPush) {
+    try {
+      localStorage.setItem('abp_admin_orders', JSON.stringify(data));
+      if (!skipCloudPush) {
+        this.pushOrdersToCloud(data);
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('abp_orders_updated', { detail: data }));
+      }
+    } catch(e) {
+      console.warn('saveOrders error:', e);
+    }
+  },
+  pushOrdersToCloud: async function(ordersOpt) {
+    if (typeof fetch === 'undefined') return { success: false, error: 'fetch unavailable' };
+    try {
+      const cfg = this._getCloudConfig();
+      const rawOrders = Array.isArray(ordersOpt) ? ordersOpt : this.getOrders();
+      const nowIso = new Date().toISOString();
+      const rows = [{ id: '_orders_directory', data: rawOrders.slice(0, 250), updated_at: nowIso }];
+      const payloadJson = JSON.stringify(rows);
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
+        method: 'POST',
+        keepalive: payloadJson.length < 58000,
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: payloadJson
+      });
+      if (!res.ok) return { success: false, error: await res.text() };
+      return { success: true, count: rawOrders.length };
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] pushOrders error:', e);
+      return { success: false, error: e.message };
+    }
+  },
+  syncOrdersFromCloud: async function() {
+    if (this._ordersSyncInProgress || typeof fetch === 'undefined') return null;
+    this._ordersSyncInProgress = true;
+    try {
+      const cfg = this._getCloudConfig();
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}?id=eq._orders_directory&select=*`, {
+        headers: { 'apikey': cfg.key, 'Authorization': `Bearer ${cfg.key}` }
+      });
+      if (!res.ok) return null;
+      const records = await res.json();
+      const dirRow = Array.isArray(records) ? records.find(r => r.id === '_orders_directory') : null;
+      const localOrders = this.getOrders();
+      if (dirRow && Array.isArray(dirRow.data)) {
+        const mergedMap = new Map();
+        const cloudIds = new Set();
+        let shouldPushBack = false;
+        localOrders.forEach(lo => { if (lo && (lo.id || lo.orderNumber)) mergedMap.set(String(lo.id || lo.orderNumber).toUpperCase(), lo); });
+        dirRow.data.forEach(co => {
+          if (!co || (!co.id && !co.orderNumber)) return;
+          const k = String(co.id || co.orderNumber).toUpperCase();
+          cloudIds.add(k);
+          const lo = mergedMap.get(k);
+          if (!lo) {
+            mergedMap.set(k, co);
+          } else {
+            const ct = co.updatedAt ? Date.parse(co.updatedAt) : (co.createdAt ? Date.parse(co.createdAt) : 0);
+            const lt = lo.updatedAt ? Date.parse(lo.updatedAt) : (lo.createdAt ? Date.parse(lo.createdAt) : 0);
+            if (ct >= lt) mergedMap.set(k, { ...lo, ...co });
+            else shouldPushBack = true;
+          }
+        });
+        localOrders.forEach(lo => {
+          const k = lo && (lo.id || lo.orderNumber) ? String(lo.id || lo.orderNumber).toUpperCase() : '';
+          if (k && !cloudIds.has(k)) shouldPushBack = true;
+        });
+        const merged = Array.from(mergedMap.values()).sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+        this.saveOrders(merged, true);
+        if (shouldPushBack) this.pushOrdersToCloud(merged);
+        return merged;
+      } else if (this._isAdminContext() && localOrders.length > 0) {
+        await this.pushOrdersToCloud(localOrders);
+        return localOrders;
+      }
+      return null;
+    } catch (e) {
+      console.warn('[AdminStore CloudSync] syncOrders error:', e);
+      return null;
+    } finally {
+      this._ordersSyncInProgress = false;
     }
   },
   updateOrderStatus: function(id, status) {
@@ -2009,15 +2620,17 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         { id: '_promotions_list', data: cloudSafePromos, updated_at: nowIso },
         { id: '_deleted_promotions', data: deletedIds, updated_at: nowIso }
       ];
+      const payloadJson = JSON.stringify(rows);
       const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
         method: 'POST',
+        keepalive: payloadJson.length < 58000,
         headers: {
           'apikey': cfg.key,
           'Authorization': `Bearer ${cfg.key}`,
           'Content-Type': 'application/json',
           'Prefer': 'resolution=merge-duplicates'
         },
-        body: JSON.stringify(rows)
+        body: payloadJson
       });
       if (!res.ok) return { success: false, error: await res.text() };
       return { success: true, count: cloudSafePromos.length };
@@ -2054,6 +2667,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         const localList = this.getPromotions();
         const mergedMap = new Map();
         const cloudVideoIdsToFetch = [];
+        const cloudIds = new Set();
         let shouldPushBack = false;
 
         localList.forEach(lp => {
@@ -2065,6 +2679,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         listRow.data.forEach(cp => {
           if (!cp || !cp.id || deletedNow.includes(String(cp.id))) return;
           const k = String(cp.id);
+          cloudIds.add(k);
           if (cp.videoUrl && String(cp.videoUrl).startsWith('cloud:promo_vid_')) {
             cloudVideoIdsToFetch.push(k);
           }
@@ -2088,6 +2703,14 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
             }
           }
         });
+
+        if (this._isAdminContext()) {
+          localList.forEach(lp => {
+            if (lp && lp.id && !deletedNow.includes(String(lp.id)) && !cloudIds.has(String(lp.id))) {
+              shouldPushBack = true;
+            }
+          });
+        }
 
         const merged = Array.from(mergedMap.values());
         this.savePromotions(merged, true);
@@ -2177,11 +2800,26 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     return list;
   },
 
-  // ── Newsletter & VIP Subscribers ──
+  // ── Newsletter & VIP Subscribers (+ Supabase Cloud Sync) ──
+  DELETED_SUBS_KEY: 'abp_deleted_subscribers_v1',
+  getDeletedSubscriberIds: function() {
+    try {
+      const raw = localStorage.getItem(this.DELETED_SUBS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.map(String);
+      }
+    } catch (e) {}
+    return [];
+  },
   getSubscribers: function() {
+    const deletedIds = this.getDeletedSubscriberIds();
     try {
       const s = localStorage.getItem('abp_newsletter_subscribers');
-      if (s) return JSON.parse(s);
+      if (s) {
+        const parsed = JSON.parse(s);
+        if (Array.isArray(parsed)) return parsed.filter(x => x && !deletedIds.includes(String(x.id)));
+      }
     } catch(e){}
     const defaultSubscribers = [
       {
@@ -2211,12 +2849,93 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         subscribedAt: '26 Oct 2026 18:40',
         status: 'active'
       }
-    ];
+    ].filter(x => !deletedIds.includes(String(x.id)));
     localStorage.setItem('abp_newsletter_subscribers', JSON.stringify(defaultSubscribers));
     return defaultSubscribers;
   },
-  saveSubscribers: function(data) {
+  saveSubscribers: function(data, skipCloudPush) {
     localStorage.setItem('abp_newsletter_subscribers', JSON.stringify(data));
+    if (!skipCloudPush) {
+      this.pushSubscribersToCloud(data);
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('abp_subscribers_updated', { detail: data }));
+    }
+  },
+  pushSubscribersToCloud: async function(subsOpt) {
+    if (typeof fetch === 'undefined') return { success: false };
+    try {
+      const cfg = this._getCloudConfig();
+      const subs = Array.isArray(subsOpt) ? subsOpt : this.getSubscribers();
+      const deleted = this.getDeletedSubscriberIds();
+      const nowIso = new Date().toISOString();
+      const rows = [
+        { id: '_subscribers_directory', data: subs, updated_at: nowIso },
+        { id: '_deleted_subscribers', data: deleted, updated_at: nowIso }
+      ];
+      const payloadJson = JSON.stringify(rows);
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}`, {
+        method: 'POST',
+        keepalive: payloadJson.length < 58000,
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: payloadJson
+      });
+      return { success: res.ok };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  },
+  syncSubscribersFromCloud: async function() {
+    if (this._subsSyncInProgress || typeof fetch === 'undefined') return null;
+    this._subsSyncInProgress = true;
+    try {
+      const cfg = this._getCloudConfig();
+      const res = await fetch(`${cfg.url}/rest/v1/${cfg.table}?id=in.(_subscribers_directory,_deleted_subscribers)&select=*`, {
+        headers: { 'apikey': cfg.key, 'Authorization': `Bearer ${cfg.key}` }
+      });
+      if (!res.ok) return null;
+      const records = await res.json();
+      if (!Array.isArray(records)) return null;
+      const delRow = records.find(r => r.id === '_deleted_subscribers');
+      if (delRow && Array.isArray(delRow.data)) {
+        const mergedDel = Array.from(new Set([...this.getDeletedSubscriberIds(), ...delRow.data.map(String)]));
+        try { localStorage.setItem(this.DELETED_SUBS_KEY, JSON.stringify(mergedDel)); } catch (e) {}
+      }
+      const dirRow = records.find(r => r.id === '_subscribers_directory');
+      const deletedNow = this.getDeletedSubscriberIds();
+      const localList = this.getSubscribers();
+      if (dirRow && Array.isArray(dirRow.data)) {
+        const map = new Map();
+        const cloudIds = new Set();
+        let shouldPushBack = false;
+        localList.forEach(ls => { if (ls && ls.id && !deletedNow.includes(String(ls.id))) map.set(String(ls.id), ls); });
+        dirRow.data.forEach(cs => {
+          if (!cs || !cs.id || deletedNow.includes(String(cs.id))) return;
+          cloudIds.add(String(cs.id));
+          if (!map.has(String(cs.id))) map.set(String(cs.id), cs);
+        });
+        localList.forEach(ls => {
+          if (ls && ls.id && !deletedNow.includes(String(ls.id)) && !cloudIds.has(String(ls.id))) shouldPushBack = true;
+        });
+        const merged = Array.from(map.values());
+        this.saveSubscribers(merged, true);
+        if (shouldPushBack) this.pushSubscribersToCloud(merged);
+        return merged;
+      } else if (this._isAdminContext() && localList.length > 0) {
+        await this.pushSubscribersToCloud(localList);
+        return localList;
+      }
+      return null;
+    } catch (e) {
+      return null;
+    } finally {
+      this._subsSyncInProgress = false;
+    }
   },
   addSubscriber: function(sub) {
     const list = this.getSubscribers();
@@ -2235,9 +2954,28 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     return { success: true, subscriber: sub };
   },
   deleteSubscriber: function(id) {
+    try {
+      const deleted = this.getDeletedSubscriberIds();
+      if (!deleted.includes(String(id))) {
+        deleted.push(String(id));
+        localStorage.setItem(this.DELETED_SUBS_KEY, JSON.stringify(deleted));
+      }
+    } catch (e) {}
     let list = this.getSubscribers().filter(s => s.id !== id);
     this.saveSubscribers(list);
     return list;
+  },
+
+  syncAllFromCloud: async function() {
+    this._lastFullSyncAt = Date.now();
+    return Promise.allSettled([
+      this.syncMerchantsFromCloud(),
+      this.syncPromotionsFromCloud(),
+      this.syncPartnersFromCloud(),
+      this.syncAffiliationLedgersFromCloud(),
+      this.syncOrdersFromCloud(),
+      this.syncSubscribersFromCloud()
+    ]);
   }
 };
 
@@ -2248,10 +2986,22 @@ if (typeof window !== 'undefined') {
   } catch (e) {}
   try {
     setTimeout(() => {
-      AdminStore.syncMerchantsFromCloud();
-      AdminStore.syncPromotionsFromCloud();
-      AdminStore.syncPartnersFromCloud();
+      AdminStore.syncAllFromCloud();
     }, 60);
+    if (AdminStore._isAdminContext()) {
+      const refreshOnFocus = () => {
+        const now = Date.now();
+        if (!AdminStore._lastFullSyncAt || (now - AdminStore._lastFullSyncAt) > 12000) {
+          AdminStore.syncAllFromCloud();
+        }
+      };
+      window.addEventListener('focus', refreshOnFocus);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') refreshOnFocus();
+        });
+      }
+    }
   } catch (e) {}
 }
 if (typeof module !== 'undefined' && module.exports) {

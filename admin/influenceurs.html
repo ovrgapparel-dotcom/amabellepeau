@@ -257,14 +257,31 @@
       </div>
       <div class="form-grid-2">
         <div class="form-group">
+          <label class="form-label">Mode d'utilisation du code *</label>
+          <select class="form-select" id="infCodeMode" onchange="handleInfCodeModeChange(this.value)">
+            <option value="both">🏷️ Remise acheteur + Suivi ventes & récurrents</option>
+            <option value="tracking_only">📊 Suivi ventes & récurrents uniquement (0% remise)</option>
+            <option value="rebate_only">🎟️ Remise promo uniquement (0% commission)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" style="margin-bottom:6px;">Clients récurrents</label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:var(--text-xs);font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="infTrackRecurring" checked />
+            <span>🔁 Suivre automatiquement les commandes suivantes du client</span>
+          </label>
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
           <label class="form-label">Commission influenceur (%)</label>
-          <input type="number" class="form-input" id="infCommission" value="10" min="1" max="50" step="0.5"/>
-          <small style="color:var(--color-text-muted);font-size:var(--text-xs);">% du montant de la vente versé à l'influenceur</small>
+          <input type="number" class="form-input" id="infCommission" value="15" min="0" max="50" step="0.5"/>
+          <small style="color:var(--color-text-muted);font-size:var(--text-xs);">% du montant net versé au partenaire</small>
         </div>
         <div class="form-group">
           <label class="form-label">Remise acheteur (%)</label>
-          <input type="number" class="form-input" id="infDiscount" value="0" min="0" max="50" step="0.5"/>
-          <small style="color:var(--color-text-muted);font-size:var(--text-xs);">% de réduction offert à l'acheteur (0 = pas de remise)</small>
+          <input type="number" class="form-input" id="infDiscount" value="10" min="0" max="50" step="0.5"/>
+          <small style="color:var(--color-text-muted);font-size:var(--text-xs);">% de réduction offert à l'acheteur (0 = suivi sans remise)</small>
         </div>
       </div>
       <div class="form-group">
@@ -408,13 +425,23 @@
     }
 
     grid.innerHTML = filtered.map(inf => {
+      const cfg = (typeof AdminStore !== 'undefined' && typeof AdminStore.normalizePartnerCodeConfig === 'function')
+        ? AdminStore.normalizePartnerCodeConfig(inf)
+        : { codeMode: inf.codeMode || 'both', rate: inf.rate != null ? inf.rate : 15, discountPercent: inf.discountPercent != null ? inf.discountPercent : 5, modeLabel: '' };
       const balance = Math.max(0, (Number(inf.commissionDue) || 0) - (Number(inf.paidAmount) || 0));
       const status = inf.status || 'active';
       const statusColors = { active:'#27AE60', inactive:'#E67E22', suspended:'#C0392B' };
       const statusLabels = { active:'Actif', inactive:'Inactif', suspended:'Suspendu' };
-      const rate = inf.rate != null ? inf.rate : (inf.commissionPercent || 15);
-      const disc = inf.discountPercent != null ? inf.discountPercent : 5;
+      const rate = cfg.rate;
+      const disc = cfg.discountPercent;
       const salesCount = inf.salesCount != null ? inf.salesCount : salesHistory.filter(s => s.code === inf.code && s.status !== 'cancelled').length;
+      const customersAll = (typeof AdminStore !== 'undefined' && typeof AdminStore.getPartnerCustomers === 'function') ? AdminStore.getPartnerCustomers() : [];
+      const recurringCount = Math.max(customersAll.filter(c => c.partnerId === inf.id && Number(c.ordersCount || 1) >= 2).length, Number(inf.recurringCustomersCount) || 0);
+      const modeBadges = {
+        both: '🏷️ Remise + Suivi',
+        tracking_only: '📊 Suivi & Récurrents',
+        rebate_only: '🎟️ Remise seule'
+      };
       return `
         <div class="influencer-card">
           <div class="influencer-card-header">
@@ -430,13 +457,17 @@
           </div>
 
           <div style="padding:var(--space-4) var(--space-5) var(--space-2);">
-            <div style="font-size:var(--text-xs);color:var(--color-text-muted);margin-bottom:var(--space-2);">CODE PROMO</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-2);">
+              <span style="font-size:var(--text-xs);color:var(--color-text-muted);">CODE</span>
+              <span style="font-size:10px;font-weight:700;color:#1F618D;background:rgba(41,128,185,0.12);padding:2px 6px;border-radius:4px;">${modeBadges[cfg.codeMode] || modeBadges.both}</span>
+            </div>
             <div class="promo-code-badge" onclick="copyCode('${inf.code}')" title="Cliquer pour copier">
               ${inf.code} 📋
             </div>
             <div style="margin-top:var(--space-2);font-size:var(--text-xs);color:var(--color-text-muted);">
-              Commission: <strong style="color:var(--color-green);">${rate}%</strong>
-              ${disc > 0 ? `· Remise acheteur: <strong style="color:var(--color-gold);">-${disc}%</strong>` : ''}
+              Commission: <strong style="color:var(--color-green);">${cfg.codeMode === 'rebate_only' ? '0% (Promo seule)' : rate + '%'}</strong>
+              ${cfg.codeMode === 'tracking_only' ? '· <span>Suivi sans remise</span>' : (disc > 0 ? `· Remise: <strong style="color:var(--color-gold);">-${disc}%</strong>` : '')}
+              ${recurringCount > 0 ? `<div style="margin-top:2px;color:#1F618D;font-weight:700;">🔁 ${recurringCount} client(s) récurrent(s)</div>` : ''}
             </div>
           </div>
 
@@ -495,6 +526,33 @@
     `).join('');
   }
 
+  function handleInfCodeModeChange(mode, preserve) {
+    const commEl = document.getElementById('infCommission');
+    const discEl = document.getElementById('infDiscount');
+    const recEl  = document.getElementById('infTrackRecurring');
+    if (!commEl || !discEl) return;
+    if (mode === 'tracking_only') {
+      discEl.value = 0;
+      discEl.disabled = true;
+      commEl.disabled = false;
+      if (!preserve && Number(commEl.value) === 0) commEl.value = '15';
+      if (recEl) { recEl.disabled = false; if (!preserve) recEl.checked = true; }
+    } else if (mode === 'rebate_only') {
+      commEl.value = 0;
+      commEl.disabled = true;
+      discEl.disabled = false;
+      if (!preserve && Number(discEl.value) === 0) discEl.value = '10';
+      if (recEl) { recEl.checked = false; recEl.disabled = true; }
+    } else {
+      commEl.disabled = false;
+      discEl.disabled = false;
+      if (!preserve && Number(commEl.value) === 0) commEl.value = '15';
+      if (!preserve && Number(discEl.value) === 0) discEl.value = '10';
+      if (recEl) { recEl.disabled = false; if (!preserve) recEl.checked = true; }
+    }
+    updatePreview();
+  }
+
   // ── Modal handlers ──
   function openCreateModal() {
     editingId = null;
@@ -504,29 +562,37 @@
     document.getElementById('infPhone').value    = '';
     document.getElementById('infHandle').value   = '';
     document.getElementById('infCode').value     = '';
+    if (document.getElementById('infCodeMode')) document.getElementById('infCodeMode').value = 'both';
+    if (document.getElementById('infTrackRecurring')) document.getElementById('infTrackRecurring').checked = true;
     document.getElementById('infCommission').value = '15';
-    document.getElementById('infDiscount').value   = '5';
+    document.getElementById('infDiscount').value   = '10';
     document.getElementById('infStatus').value     = 'active';
     document.getElementById('infNotes').value      = '';
-    updatePreview();
+    handleInfCodeModeChange('both', true);
     document.getElementById('influencerModal').classList.add('active');
   }
 
   function openEditModal(id) {
     const inf = getUnifiedPartners().find(i => i.id === id);
     if (!inf) return;
+    const cfg = (typeof AdminStore !== 'undefined' && typeof AdminStore.normalizePartnerCodeConfig === 'function')
+      ? AdminStore.normalizePartnerCodeConfig(inf)
+      : { codeMode: inf.codeMode || 'both', rate: inf.rate != null ? inf.rate : 15, discountPercent: inf.discountPercent != null ? inf.discountPercent : 5, trackRecurringCustomers: true };
     editingId = id;
     document.getElementById('modalTitle').textContent       = 'Modifier le partenaire';
+    document.getElementById('editId').value                 = id;
     document.getElementById('infName').value                = inf.name || '';
     document.getElementById('infPhone').value               = inf.phone || '';
     document.getElementById('infPlatform').value            = inf.platform || 'instagram';
     document.getElementById('infHandle').value              = inf.handle || '';
     document.getElementById('infCode').value                = inf.code || '';
-    document.getElementById('infCommission').value          = inf.rate != null ? inf.rate : (inf.commissionPercent || 15);
-    document.getElementById('infDiscount').value            = inf.discountPercent != null ? inf.discountPercent : 5;
+    if (document.getElementById('infCodeMode')) document.getElementById('infCodeMode').value = cfg.codeMode;
+    if (document.getElementById('infTrackRecurring')) document.getElementById('infTrackRecurring').checked = cfg.trackRecurringCustomers !== false;
+    document.getElementById('infCommission').value          = cfg.rate;
+    document.getElementById('infDiscount').value            = cfg.discountPercent;
     document.getElementById('infStatus').value              = inf.status || 'active';
     document.getElementById('infNotes').value               = inf.notes || '';
-    updatePreview();
+    handleInfCodeModeChange(cfg.codeMode, true);
     document.getElementById('influencerModal').classList.add('active');
   }
 
@@ -583,8 +649,12 @@
       return;
     }
 
-    const rateVal = parseFloat(document.getElementById('infCommission').value) || 15;
-    const discVal = parseFloat(document.getElementById('infDiscount').value) || 0;
+    const codeMode = document.getElementById('infCodeMode')?.value || 'both';
+    const trackRecurring = Boolean(document.getElementById('infTrackRecurring')?.checked && codeMode !== 'rebate_only');
+    const rawRate = parseFloat(document.getElementById('infCommission').value);
+    const rawDisc = parseFloat(document.getElementById('infDiscount').value);
+    const rateVal = codeMode === 'rebate_only' ? 0 : (isNaN(rawRate) ? 15 : rawRate);
+    const discVal = codeMode === 'tracking_only' ? 0 : (isNaN(rawDisc) ? 5 : rawDisc);
 
     const data = {
       name,
@@ -592,6 +662,8 @@
       handle: document.getElementById('infHandle').value.trim(),
       platform: document.getElementById('infPlatform').value,
       code: code,
+      codeMode: codeMode,
+      trackRecurringCustomers: trackRecurring,
       rate: rateVal,
       commissionPercent: rateVal,
       discountPercent: discVal,
@@ -728,6 +800,7 @@
   window.addEventListener('abp_partners_updated', () => { updateSummary(); renderGrid(); });
   window.addEventListener('abp_sales_updated', () => { updateSummary(); renderGrid(); renderSalesTable(); });
   window.addEventListener('abp_payouts_updated', () => { updateSummary(); renderGrid(); });
+  window.addEventListener('abp_partner_customers_updated', () => { updateSummary(); renderGrid(); });
 
   // ── Init ──
   updateSummary();

@@ -1749,15 +1749,19 @@
       const discountName = document.getElementById('sideDiscountName');
 
       if (currentPromo) {
-        if (currentPromo.discountPercent) {
-          discountAmount = Math.round((subtotal * currentPromo.discountPercent) / 100);
-        } else if (currentPromo.discountFixed) {
-          discountAmount = Math.min(currentPromo.discountFixed, subtotal);
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.calculatePromoMetrics === 'function') {
+          discountAmount = AdminStore.calculatePromoMetrics(subtotal, currentPromo).discount;
+        } else if (currentPromo.codeMode !== 'tracking_only') {
+          if (currentPromo.discountPercent) {
+            discountAmount = Math.round((subtotal * currentPromo.discountPercent) / 100);
+          } else if (currentPromo.discountFixed) {
+            discountAmount = Math.min(currentPromo.discountFixed, subtotal);
+          }
         }
 
         discountRow.style.display = 'flex';
         discountName.textContent = currentPromo.code;
-        discountVal.textContent = `-${formatXOF(discountAmount)}`;
+        discountVal.textContent = discountAmount > 0 ? `-${formatXOF(discountAmount)}` : 'Suivi vendeur ✓';
       } else {
         discountRow.style.display = 'none';
       }
@@ -2042,10 +2046,12 @@
       if (receiptPromoRow && receiptPromoVal && currentPromo) {
         const { discountAmount } = calculateCheckoutTotals();
         receiptPromoRow.style.display = 'flex';
-        receiptPromoVal.textContent = `${currentPromo.code} (-${formatXOF(discountAmount)})`;
+        receiptPromoVal.textContent = discountAmount > 0
+          ? `${currentPromo.code} (-${formatXOF(discountAmount)})`
+          : `${currentPromo.code} (Suivi partenaire ✓)`;
       }
 
-      // Create full order record in OrderInvoiceEngine (also updates partner sales & commissions)
+      // Create full order record in OrderInvoiceEngine (also updates partner sales & recurring customers)
       let registeredOrder = null;
       if (typeof OrderInvoiceEngine !== 'undefined') {
         const { subtotal, discountAmount } = calculateCheckoutTotals();
@@ -2063,6 +2069,7 @@
           discount: discountAmount,
           total: confirmedOrderData.total,
           promoCode: currentPromo ? currentPromo.code : null,
+          codeMode: currentPromo ? (currentPromo.codeMode || null) : null,
           partnerId: currentPromo ? currentPromo.partnerId : null,
           partnerName: currentPromo ? currentPromo.partnerName : null,
           discountPercent: currentPromo ? (currentPromo.discountPercent || 0) : 0,
@@ -2145,6 +2152,16 @@
     // Initialize on page load
     window.addEventListener('DOMContentLoaded', () => {
       loadCartData();
+    });
+    window.addEventListener('abp_partners_updated', () => {
+      if (currentPromo && currentPromo.code && typeof AdminStore !== 'undefined' && typeof AdminStore.validatePromoCode === 'function') {
+        const refreshed = AdminStore.validatePromoCode(currentPromo.code);
+        if (refreshed.valid) {
+          currentPromo = refreshed;
+          localStorage.setItem('amabellepeau_promo', JSON.stringify(currentPromo));
+          calculateCheckoutTotals();
+        }
+      }
     });
   </script>
 

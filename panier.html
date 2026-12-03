@@ -1471,15 +1471,19 @@
       const discountCodeName = document.getElementById('discountCodeName');
 
       if (currentPromo) {
-        if (currentPromo.discountPercent) {
-          discountAmount = Math.round((subtotal * currentPromo.discountPercent) / 100);
-        } else if (currentPromo.discountFixed) {
-          discountAmount = Math.min(currentPromo.discountFixed, subtotal);
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.calculatePromoMetrics === 'function') {
+          discountAmount = AdminStore.calculatePromoMetrics(subtotal, currentPromo).discount;
+        } else if (currentPromo.codeMode !== 'tracking_only') {
+          if (currentPromo.discountPercent) {
+            discountAmount = Math.round((subtotal * currentPromo.discountPercent) / 100);
+          } else if (currentPromo.discountFixed) {
+            discountAmount = Math.min(currentPromo.discountFixed, subtotal);
+          }
         }
 
         discountRow.style.display = 'flex';
         discountCodeName.textContent = currentPromo.code;
-        discountVal.textContent = `-${formatXOF(discountAmount)}`;
+        discountVal.textContent = discountAmount > 0 ? `-${formatXOF(discountAmount)}` : 'Suivi vendeur ✓';
       } else {
         discountRow.style.display = 'none';
       }
@@ -1512,10 +1516,15 @@
       if (result && result.valid) {
         currentPromo = result;
         localStorage.setItem(PROMO_KEY, JSON.stringify(currentPromo));
-        feedback.textContent = `Code "${result.code}" appliqué avec succès (${result.label}) !`;
+        if (result.codeMode === 'tracking_only' && (Number(result.discountPercent) || 0) === 0) {
+          feedback.textContent = `Code ambassadeur "${result.code}" activé (${result.label}) ✓`;
+          showToast(`Code suivi enregistré : ${result.code}`, 'success');
+        } else {
+          feedback.textContent = `Code "${result.code}" appliqué avec succès (${result.label}) !`;
+          showToast(`Remise appliquée : ${result.label}`, 'success');
+        }
         feedback.className = 'promo-feedback success';
         calculateSummary();
-        showToast(`Remise appliquée : ${result.label}`, 'success');
       } else {
         feedback.textContent = (result && result.message) || `Le code "${code}" n'est pas valide ou est expiré.`;
         feedback.className = 'promo-feedback error';
@@ -1571,6 +1580,16 @@
 
     // Run on init
     window.addEventListener('DOMContentLoaded', initCart);
+    window.addEventListener('abp_partners_updated', () => {
+      if (currentPromo && currentPromo.code && typeof AdminStore !== 'undefined' && typeof AdminStore.validatePromoCode === 'function') {
+        const refreshed = AdminStore.validatePromoCode(currentPromo.code);
+        if (refreshed.valid) {
+          currentPromo = refreshed;
+          localStorage.setItem(PROMO_KEY, JSON.stringify(currentPromo));
+          calculateSummary();
+        }
+      }
+    });
   </script>
 
   <!-- Offline Service Worker Registration -->
