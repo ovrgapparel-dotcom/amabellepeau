@@ -936,6 +936,20 @@
               Indiquez l'adresse où vous souhaitez recevoir vos cosmétiques à Abidjan ou en Côte d'Ivoire.
             </p>
 
+            <!-- Logged-in Account Autofill Banner -->
+            <div id="checkoutAccountAutofillBanner" style="display:none;background:rgba(27,77,30,0.08);border:1px solid rgba(27,77,30,0.28);border-radius:10px;padding:12px 14px;margin-bottom:18px;font-size:13px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                <span style="color:#1B4D1E;font-weight:700;">
+                  👤 Connecté en tant que <span id="checkoutAccountUserName">Client</span> — informations pré-remplies
+                </span>
+                <a href="compte.html#profile" style="font-size:12px;color:#997316;font-weight:700;text-decoration:underline;">Modifier mon profil</a>
+              </div>
+              <div id="checkoutSavedAddressWrap" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(27,77,30,0.2);">
+                <label for="checkoutSavedAddressSelect" style="font-size:11px;font-weight:700;color:#1B4D1E;display:block;margin-bottom:4px;">📍 Choisir une adresse enregistrée :</label>
+                <select id="checkoutSavedAddressSelect" class="form-select" style="font-size:13px;padding:8px 10px;" onchange="onSelectSavedAddress(this.value)"></select>
+              </div>
+            </div>
+
             <form id="step1Form" onsubmit="handleStep1Submit(event)" novalidate>
               
               <div class="form-row">
@@ -1663,6 +1677,143 @@
       }, 3500);
     }
 
+    function getActiveCheckoutUser() {
+      try {
+        const raw = localStorage.getItem('amabellepeau_user');
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.isLoggedIn && (parsed.email || parsed.name)) {
+          return parsed;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function _normalizeCommuneStr(val) {
+      return String(val || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    }
+
+    function _matchCommuneOption(communeText) {
+      const sel = document.getElementById('clientCommune');
+      if (!sel || !communeText) return '';
+      const clean = _normalizeCommuneStr(communeText);
+      const opts = Array.from(sel.options).filter(o => o.value);
+      // Exact match first, then prefix/substring match (e.g. "Cocody Angré" -> "Cocody")
+      let found = opts.find(o => _normalizeCommuneStr(o.value) === clean);
+      if (!found) {
+        found = opts.find(o => clean.includes(_normalizeCommuneStr(o.value)));
+      }
+      if (found) {
+        sel.value = found.value;
+        return found.value;
+      }
+      return '';
+    }
+
+    function applySavedAddressToForm(addr, userFallback) {
+      if (!addr) return;
+      const communeRaw = addr.commune || (userFallback && userFallback.commune) || '';
+      const matchedOpt = _matchCommuneOption(communeRaw);
+
+      const qEl = document.getElementById('clientQuartier');
+      if (qEl) {
+        let qVal = addr.quartier || '';
+        if (!qVal && communeRaw && matchedOpt && _normalizeCommuneStr(communeRaw) !== _normalizeCommuneStr(matchedOpt)) {
+          qVal = communeRaw.replace(new RegExp(matchedOpt, 'i'), '').replace(/^[\s,\-]+/, '').trim();
+        }
+        if (qVal) qEl.value = qVal;
+      }
+
+      const lEl = document.getElementById('clientLandmark');
+      const lmVal = addr.landmark || addr.details || '';
+      if (lEl && lmVal) lEl.value = lmVal;
+
+      const phoneEl = document.getElementById('clientPhone');
+      const waveEl = document.getElementById('wavePhone');
+      const omEl = document.getElementById('omPhone');
+      const phoneRaw = addr.phone || (userFallback && userFallback.phone) || '';
+      if (phoneEl && phoneRaw && !phoneEl.value.trim()) {
+        phoneEl.value = phoneRaw;
+      }
+      if (waveEl && phoneEl && phoneEl.value.trim() && !waveEl.value.trim()) waveEl.value = phoneEl.value.trim();
+      if (omEl && phoneEl && phoneEl.value.trim() && !omEl.value.trim()) omEl.value = phoneEl.value.trim();
+    }
+
+    function onSelectSavedAddress(addrIdx) {
+      const user = getActiveCheckoutUser();
+      if (!user || !Array.isArray(user.addresses)) return;
+      const idx = Number(addrIdx);
+      if (!isNaN(idx) && user.addresses[idx]) {
+        applySavedAddressToForm(user.addresses[idx], user);
+      }
+    }
+
+    function autofillCheckoutFromAccount() {
+      const user = getActiveCheckoutUser();
+      if (!user) return;
+
+      const banner = document.getElementById('checkoutAccountAutofillBanner');
+      const nameSpan = document.getElementById('checkoutAccountUserName');
+      if (banner) banner.style.display = 'block';
+      if (nameSpan) nameSpan.textContent = user.name || user.email || 'Client';
+
+      const parts = String(user.name || '').trim().split(/\s+/);
+      const firstName = user.firstName || parts[0] || '';
+      const lastName = user.lastName || parts.slice(1).join(' ') || '';
+
+      const pEl = document.getElementById('clientPrenom');
+      const nEl = document.getElementById('clientNom');
+      const phEl = document.getElementById('clientPhone');
+      const emEl = document.getElementById('clientEmail');
+      const wEl = document.getElementById('wavePhone');
+      const oEl = document.getElementById('omPhone');
+
+      if (pEl && !pEl.value.trim() && firstName && firstName !== 'Client') pEl.value = firstName;
+      if (nEl && !nEl.value.trim() && lastName) nEl.value = lastName;
+      if (phEl && !phEl.value.trim() && user.phone) phEl.value = user.phone;
+      if (emEl && !emEl.value.trim() && user.email) emEl.value = user.email;
+      if (wEl && !wEl.value.trim() && user.phone) wEl.value = user.phone;
+      if (oEl && !oEl.value.trim() && user.phone) oEl.value = user.phone;
+
+      const addresses = Array.isArray(user.addresses) ? user.addresses : [];
+      const addrWrap = document.getElementById('checkoutSavedAddressWrap');
+      const addrSel = document.getElementById('checkoutSavedAddressSelect');
+
+      if (addresses.length > 0) {
+        if (addrWrap && addrSel) {
+          addrWrap.style.display = 'block';
+          addrSel.innerHTML = addresses.map((a, idx) =>
+            `<option value="${idx}" ${a.isDefault ? 'selected' : ''}>${a.label || 'Adresse'} — ${a.commune || ''}${a.details ? ' (' + a.details + ')' : ''}</option>`
+          ).join('');
+        }
+        const defaultIdx = Math.max(0, addresses.findIndex(a => a.isDefault));
+        applySavedAddressToForm(addresses[defaultIdx], user);
+      } else if (user.commune) {
+        _matchCommuneOption(user.commune);
+      }
+
+      // If client signed up with a referral code and hasn't manually applied another code, auto-load it
+      if (!currentPromo && user.referredByCode && typeof AdminStore !== 'undefined' && typeof AdminStore.validatePromoCode === 'function') {
+        const refCheck = AdminStore.validatePromoCode(user.referredByCode);
+        if (refCheck && refCheck.valid) {
+          currentPromo = refCheck;
+          localStorage.setItem('amabellepeau_promo', JSON.stringify(currentPromo));
+          const inp = document.getElementById('checkoutPromoInput');
+          const fb = document.getElementById('checkoutPromoFeedback');
+          if (inp) inp.value = refCheck.code;
+          if (fb) {
+            fb.style.display = 'block';
+            fb.style.color = '#1B4D1E';
+            fb.textContent = `✓ Code parrain du compte appliqué : ${refCheck.code} (${refCheck.label})`;
+          }
+        }
+      }
+    }
+
     // Load Cart from LocalStorage / Cart Manager
     function loadCartData() {
       if (typeof Cart !== 'undefined') {
@@ -1709,6 +1860,9 @@
           currentPromo = null;
         }
       }
+
+      // Auto-fill customer account info & saved address if signed in
+      autofillCheckoutFromAccount();
 
       // Update Nav Badges
       const totalCount = cart.reduce((acc, item) => acc + item.quantity, 0);
@@ -2052,14 +2206,16 @@
       }
 
       // Create full order record in OrderInvoiceEngine (also updates partner sales & recurring customers)
+      const activeAccountUser = getActiveCheckoutUser();
       let registeredOrder = null;
       if (typeof OrderInvoiceEngine !== 'undefined') {
         const { subtotal, discountAmount } = calculateCheckoutTotals();
         registeredOrder = OrderInvoiceEngine.createOrder({
           orderNumber: confirmedOrderData.orderNumber,
+          customerId: activeAccountUser ? (activeAccountUser.id || null) : null,
           customerName: confirmedOrderData.customerName || `${orderInfo.prenom} ${orderInfo.nom}`,
           phone: confirmedOrderData.phone || orderInfo.phone,
-          email: orderInfo.email || '',
+          email: orderInfo.email || (activeAccountUser ? (activeAccountUser.email || '') : ''),
           commune: orderInfo.commune || 'Abidjan',
           address: confirmedOrderData.address || `${orderInfo.commune}, ${orderInfo.quartier}`,
           landmark: orderInfo.landmark || '',
@@ -2088,6 +2244,48 @@
           })),
           itemsRaw: cart
         });
+      }
+
+      // Save delivery address back to signed-in client account if needed for future orders
+      if (activeAccountUser && orderInfo.commune) {
+        try {
+          const existingAddrs = Array.isArray(activeAccountUser.addresses) ? [...activeAccountUser.addresses] : [];
+          const fullCommune = orderInfo.quartier ? `${orderInfo.commune} — ${orderInfo.quartier}` : orderInfo.commune;
+          const alreadyHas = existingAddrs.some(a =>
+            _normalizeCommuneStr(a.commune) === _normalizeCommuneStr(fullCommune) &&
+            _normalizeCommuneStr(a.landmark || a.details) === _normalizeCommuneStr(orderInfo.landmark)
+          );
+          if (!alreadyHas) {
+            existingAddrs.push({
+              id: 'addr-' + Date.now(),
+              label: existingAddrs.length === 0 ? '🏠 Adresse Principale' : '📍 Adresse de livraison',
+              commune: fullCommune,
+              quartier: orderInfo.quartier || '',
+              landmark: orderInfo.landmark || '',
+              details: orderInfo.landmark || '',
+              phone: orderInfo.phone || activeAccountUser.phone || '',
+              isDefault: existingAddrs.length === 0
+            });
+          }
+          const updatedUser = {
+            ...activeAccountUser,
+            firstName: activeAccountUser.firstName || orderInfo.prenom,
+            lastName: activeAccountUser.lastName || orderInfo.nom,
+            phone: activeAccountUser.phone || orderInfo.phone,
+            commune: activeAccountUser.commune || orderInfo.commune,
+            addresses: existingAddrs
+          };
+          localStorage.setItem('amabellepeau_user', JSON.stringify(updatedUser));
+          if (typeof AdminStore !== 'undefined' && typeof AdminStore.updateClientAccount === 'function') {
+            AdminStore.updateClientAccount(activeAccountUser.email || activeAccountUser.id, {
+              firstName: updatedUser.firstName,
+              lastName: updatedUser.lastName,
+              phone: updatedUser.phone,
+              commune: updatedUser.commune,
+              addresses: existingAddrs
+            });
+          }
+        } catch (e) {}
       }
 
       // Update Three-Way DOM cards

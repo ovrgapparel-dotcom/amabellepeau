@@ -241,6 +241,7 @@
         date: dateStr,
         createdAt: now.toISOString(),
         updatedAt: now.toISOString(),
+        customerId: orderPayload.customerId || null,
         customerName: orderPayload.customerName || 'Client AMABELLEPEAU',
         phone: orderPayload.phone || '',
         email: orderPayload.email || '',
