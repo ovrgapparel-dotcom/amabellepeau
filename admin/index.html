@@ -972,7 +972,12 @@
             <span id="cloudSyncStatusDot" style="width:10px;height:10px;border-radius:50%;background:#22c55e;display:inline-block;flex-shrink:0;"></span>
             <span id="cloudSyncStatusText"><strong>Synchronisation Cloud automatique active</strong> : Vos modifications sont partagées avec tous les appareils via Supabase.</span>
           </div>
-          <button class="btn btn-ghost btn-sm" onclick="triggerPushAllToCloud()" style="font-size:12px;color:#166534;border:1px solid #86efac;background:#fff;white-space:nowrap;padding:4px 10px;">🚀 Envoyer tout le catalogue au Cloud</button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-ghost btn-sm" onclick="exportFullOfflineBackup()" title="Télécharger une sauvegarde complète hors-ligne (JSON)" style="font-size:12px;color:#166534;border:1px solid #86efac;background:#fff;white-space:nowrap;padding:4px 10px;">💾 Sauvegarde JSON</button>
+            <button class="btn btn-ghost btn-sm" onclick="document.getElementById('abpBackupFileInput').click()" title="Restaurer une sauvegarde complète depuis un fichier JSON" style="font-size:12px;color:#166534;border:1px solid #86efac;background:#fff;white-space:nowrap;padding:4px 10px;">📂 Restaurer JSON</button>
+            <input type="file" id="abpBackupFileInput" accept=".json,application/json" style="display:none;" onchange="importFullOfflineBackup(this)">
+            <button class="btn btn-ghost btn-sm" onclick="triggerPushAllToCloud()" style="font-size:12px;color:#166534;border:1px solid #86efac;background:#fff;white-space:nowrap;padding:4px 10px;">🚀 Envoyer tout le catalogue au Cloud</button>
+          </div>
         </div>
 
         <div class="admin-card">
@@ -2539,12 +2544,59 @@
       }
     }
 
+    function getPendingOutboxCount() {
+      let total = 0;
+      try {
+        const pQ = JSON.parse(localStorage.getItem('abp_products_outbox_v1') || 'null');
+        if (pQ) {
+          total += (Array.isArray(pQ.upsertIds) ? pQ.upsertIds.length : 0);
+          total += (Array.isArray(pQ.deletedIds) ? pQ.deletedIds.length : 0);
+        }
+      } catch(e) {}
+      try {
+        const aQ = JSON.parse(localStorage.getItem('abp_admin_outbox_v1') || 'null');
+        if (Array.isArray(aQ)) {
+          total += aQ.length;
+        }
+      } catch(e) {}
+      return total;
+    }
+
+    function updateCloudSyncBannerUI(mode, detail) {
+      const banner = document.getElementById('cloudSyncBanner');
+      const dot = document.getElementById('cloudSyncStatusDot');
+      const text = document.getElementById('cloudSyncStatusText');
+      if (!banner || !dot || !text) return;
+      const pending = getPendingOutboxCount();
+      if (mode === 'offline') {
+        banner.style.background = '#fffbeb';
+        banner.style.borderColor = '#fde68a';
+        dot.style.background = '#f59e0b';
+        const pendingInfo = pending > 0 ? ` (${pending} file(s) en attente de synchronisation)` : '';
+        text.innerHTML = `<strong style="color:#92400e;">Mode Hors-Ligne (Supabase déconnecté)</strong><span style="color:#92400e;"> — Vos modifications restent enregistrées localement et se synchroniseront automatiquement à la reconnexion${pendingInfo}.</span>`;
+      } else {
+        banner.style.background = '#f0fdf4';
+        banner.style.borderColor = '#bbf7d0';
+        dot.style.background = '#22c55e';
+        const count = detail && detail.count;
+        if (count) {
+          text.innerHTML = `<strong>Cloud Supabase synchronisé</strong> (${count} produits à jour sur tous les navigateurs).`;
+        } else {
+          text.innerHTML = `<strong>Synchronisation Cloud automatique active</strong> : Vos modifications sont partagées avec tous les appareils via Supabase.`;
+        }
+      }
+    }
+
     async function triggerManualCloudSync() {
       const btn = document.getElementById('btnSyncCloud');
       if (btn) btn.innerHTML = '⏳ Synchro...';
       showAdminToast('Connexion à Supabase Cloud en cours...');
       try {
-        await ProductStore.syncFromCloud();
+        if (typeof ProductStore.flushOfflineQueue === 'function') await ProductStore.flushOfflineQueue();
+        if (typeof AdminStore !== 'undefined' && typeof AdminStore.flushOfflineQueue === 'function') {
+          await AdminStore.flushOfflineQueue();
+        }
+        const okProd = await ProductStore.syncFromCloud();
         if (typeof AdminStore !== 'undefined' && typeof AdminStore.syncAllFromCloud === 'function') {
           await AdminStore.syncAllFromCloud();
         }
@@ -2556,9 +2608,16 @@
         renderAdminOrders();
         if (typeof renderAdminSubscribers === 'function') renderAdminSubscribers();
         renderOverview();
-        showAdminToast('✓ Synchronisation Cloud complète (produits, marchands, commissions, commandes & clients) réussie !');
+        if (okProd === null || okProd === false || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+          updateCloudSyncBannerUI('offline');
+          showAdminToast('Mode Hors-Ligne : dernier contenu local conservé.', false);
+        } else {
+          updateCloudSyncBannerUI('online', { count: ProductStore.getAll().length });
+          showAdminToast('✓ Synchronisation Cloud complète (produits, marchands, commissions, commandes & clients) réussie !');
+        }
       } catch(e) {
-        showAdminToast('Erreur de synchronisation Cloud: ' + e.message, false);
+        updateCloudSyncBannerUI('offline');
+        showAdminToast('Mode Hors-Ligne : ' + e.message, false);
       } finally {
         if (btn) btn.innerHTML = '☁️ Récupérer du Cloud';
       }
@@ -2575,23 +2634,83 @@
         if (AdminStore.pushAffiliationLedgersToCloud) await AdminStore.pushAffiliationLedgersToCloud();
         if (AdminStore.pushOrdersToCloud) await AdminStore.pushOrdersToCloud();
         if (AdminStore.pushSubscribersToCloud) await AdminStore.pushSubscribersToCloud();
+        if (AdminStore.pushClientAccountsToCloud) await AdminStore.pushClientAccountsToCloud();
       }
       if (res && res.success) {
+        updateCloudSyncBannerUI('online', { count: res.count });
         showAdminToast(`✓ ${res.count} produits, marchands, commissions, commandes & promos synchronisés sur le Cloud !`);
+      } else if (res && res.offline) {
+        updateCloudSyncBannerUI('offline');
+        showAdminToast('⏳ Supabase déconnecté : modifications mises en file d\'attente hors-ligne et conservées localement.', false);
       } else {
         const errMsg = (res && res.error) ? res.error : 'Table app_catalog manquante ou permission RLS';
         showAdminToast('⚠️ ' + errMsg, false);
       }
     }
 
-    window.addEventListener('abp_cloud_sync_success', (e) => {
-      const dot = document.getElementById('cloudSyncStatusDot');
-      const text = document.getElementById('cloudSyncStatusText');
-      if (dot) dot.style.background = '#22c55e';
-      if (text && e.detail && e.detail.count) {
-        text.innerHTML = `<strong>Cloud Supabase synchronisé</strong> (${e.detail.count} produits à jour sur tous les navigateurs).`;
+    function exportFullOfflineBackup() {
+      if (typeof AdminStore === 'undefined' || typeof AdminStore.exportOfflineBackup !== 'function') {
+        showAdminToast('Module de sauvegarde indisponible.', false);
+        return;
       }
+      const backup = AdminStore.exportOfflineBackup();
+      const jsonStr = JSON.stringify(backup, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.download = `amabellepeau-backup-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showAdminToast(`✓ Sauvegarde JSON exportée (${(backup.products || []).length} produits, ${(backup.merchants || []).length} marchands, ${(backup.promotions || []).length} promos).`);
+    }
+
+    function importFullOfflineBackup(inputEl) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const parsed = JSON.parse(String(ev.target.result || '{}'));
+          if (typeof AdminStore === 'undefined' || typeof AdminStore.importOfflineBackup !== 'function') {
+            throw new Error('Import indisponible.');
+          }
+          const summary = await AdminStore.importOfflineBackup(parsed);
+          renderAdminProducts();
+          renderAdminMerchants();
+          renderAdminPromotions();
+          renderAdminRepresentatives();
+          renderAdminInfluencers();
+          renderAdminOrders();
+          if (typeof renderAdminSubscribers === 'function') renderAdminSubscribers();
+          renderOverview();
+          showAdminToast(`✓ Sauvegarde restaurée (${summary.products || 0} produits, ${summary.merchants || 0} marchands, ${summary.promotions || 0} promos).`);
+        } catch(err) {
+          showAdminToast('Erreur lors de la restauration JSON : ' + (err.message || err), false);
+        } finally {
+          inputEl.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    window.addEventListener('abp_cloud_sync_success', (e) => {
+      updateCloudSyncBannerUI('online', e.detail);
     });
+    window.addEventListener('abp_admin_cloud_sync_ok', () => {
+      updateCloudSyncBannerUI('online', { count: typeof ProductStore !== 'undefined' ? ProductStore.getAll().length : null });
+    });
+    window.addEventListener('abp_cloud_sync_offline', (e) => {
+      updateCloudSyncBannerUI('offline', e.detail);
+    });
+    window.addEventListener('abp_offline_queue_flushed', () => {
+      updateCloudSyncBannerUI('online', { count: typeof ProductStore !== 'undefined' ? ProductStore.getAll().length : null });
+      showAdminToast('✓ Reconnexion détectée : vos modifications hors-ligne ont été synchronisées vers Supabase.');
+    });
+    window.addEventListener('offline', () => updateCloudSyncBannerUI('offline'));
 
     function resetProductDefaults() {
       if (confirm('Réinitialiser le catalogue avec les 15 produits officiels ETS Marie Andrea & AMABELLEBARBE ?')) {

@@ -1,356 +1,146 @@
 /**
- * AMABELLEPEAU - Admin Back-Office Data Store
- * Handles persistence for Merchants, Commissions, Influencer codes, and Orders.
+ * AMABELLEPEAU - Admin Back-Office Data Store (Offline-Resilient Snapshot v3.5)
+ * Handles persistence for Merchants, Commissions, Influencer codes, Promos, Clients, and Orders.
+ * Latest synced production snapshot embedded so updates remain intact even when disconnected from Supabase.
  */
+
+const ADMIN_SNAPSHOT_VERSION = '2026-12-22T19:00:00Z';
 
 const DEFAULT_MERCHANTS = [
   {
-    id: 'merch-marie-andrea',
-    slug: 'ets-marie-andrea',
-    name: 'ETS Marie Andrea',
-    owner: 'Marie Andrea',
-    category: 'Savonnerie Artisanale & Soins',
-    commune: 'Cocody Riviera 3, Abidjan',
-    phone: '+225 07 09 72 40 96',
-    waveNumber: '+225 07 09 72 40 96',
-    commissionRate: 15,
-    status: 'approved',
-    productsCount: 15,
-    salesVolume: 3450000,
-    isOfficial: true,
-    logo: 'assets/images/products/ets-marie-andrea-catalogue.jpg',
-    banner: 'assets/images/products/ets-marie-andrea-catalogue.jpg',
-    desc: 'Maître savonnier, formateur et consultant. Spécialiste du traitement des problèmes dermatologiques à base de plantes. Fondatrice de la gamme AMABELLEPEAU avec plus de 20 ans d\'expertise en savonnerie artisanale à base de plantes africaines.',
-    joinedDate: '15 Jan 2026'
+    "id": "merch-marie-andrea",
+    "desc": "Maître savonnier, formateur et consultant. Spécialiste du traitement des problèmes dermatologiques à base de plantes. Fondatrice de la gamme AMABELLEPEAU avec plus de 20 ans d'expertise en savonnerie artisanale à base de plantes africaines.",
+    "logo": "assets/images/synced/merch_logo_merch-marie-andrea.jpg",
+    "name": "ETS Marie Andrea",
+    "slug": "ets-marie-andrea",
+    "owner": "Marie Andrea",
+    "phone": "+225 07 09 72 40 96",
+    "banner": "assets/images/synced/merch_banner_merch-marie-andrea.jpg",
+    "status": "approved",
+    "commune": "Cocody Riviera 3, Abidjan",
+    "category": "Savonnerie Artisanale & Soins",
+    "updatedAt": "2026-12-03T20:37:52.968Z",
+    "isOfficial": true,
+    "joinedDate": "15 Jan 2026",
+    "waveNumber": "+225 07 09 72 40 96",
+    "salesVolume": 3450000,
+    "productsCount": 15,
+    "commissionRate": 15
   },
   {
-    id: 'merch-amabellebarbe',
-    slug: 'amabellebarbe',
-    name: 'AMABELLEBARBE Homme',
-    owner: 'Direction AMABELLEPEAU',
-    category: 'Grooming & Soins Barbe',
-    commune: 'Marcory Zone 4, Abidjan',
-    phone: '+225 07 99 10 81 08',
-    waveNumber: '+225 07 99 10 81 08',
-    commissionRate: 15,
-    status: 'approved',
-    productsCount: 4,
-    salesVolume: 1850000,
-    isOfficial: true,
-    logo: 'assets/images/products/amabellebarbe-homme.jpg',
-    banner: 'assets/images/products/amabellebarbe-homme.jpg',
-    desc: 'Gamme exclusive de soins pour la barbe 100% naturels. L\'huile de barbe AMABELLEBARBE est une révolution dans le monde des cosmétiques masculins.',
-    joinedDate: '01 Fév 2026'
+    "id": "merch-amabellebarbe",
+    "desc": "Gamme exclusive de soins pour la barbe 100% naturels. L'huile de barbe AMABELLEBARBE est une révolution dans le monde des cosmétiques masculins.",
+    "logo": "assets/images/products/amabellebarbe-homme.jpg",
+    "name": "AMABELLEBARBE Homme",
+    "slug": "amabellebarbe",
+    "owner": "Direction AMABELLEPEAU",
+    "phone": "+225 07 99 10 81 08",
+    "banner": "assets/images/products/amabellebarbe-homme.jpg",
+    "status": "approved",
+    "commune": "Marcory Zone 4, Abidjan",
+    "category": "Grooming & Soins Barbe",
+    "updatedAt": "2026-12-03T20:42:12.631Z",
+    "isOfficial": true,
+    "joinedDate": "01 Fév 2026",
+    "waveNumber": "+225 07 99 10 81 08",
+    "salesVolume": 1850000,
+    "productsCount": 4,
+    "commissionRate": 15
   },
   {
-    id: 'merch-amafleurdepeau',
-    slug: 'amafleurdepeau',
-    name: 'AMAFLEURDEPEAU Rituels',
-    owner: 'Direction AMABELLEPEAU',
-    category: 'Coffrets Cadeaux & Rituels',
-    commune: 'Deux-Plateaux Vallons, Abidjan',
-    phone: '+225 07 99 10 81 08',
-    waveNumber: '+225 07 99 10 81 08',
-    commissionRate: 15,
-    status: 'approved',
-    productsCount: 3,
-    salesVolume: 2200000,
-    isOfficial: true,
-    logo: 'assets/images/products/amafleurdepeau-coffret.png',
-    banner: 'assets/images/products/amafleurdepeau-coffret.png',
-    desc: 'Plongez dans l\'univers d\'AMAFLEURDEPEAU, où chaque soin a été conçu pour vous envelopper d\'une délicatesse sans pareille.',
-    joinedDate: '10 Fév 2026'
+    "id": "merch-amafleurdepeau",
+    "desc": "Plongez dans l'univers d'AMAFLEURDEPEAU, où chaque soin a été conçu pour vous envelopper d'une délicatesse sans pareille.",
+    "logo": "assets/images/synced/merch_logo_merch-amafleurdepeau.jpg",
+    "name": "AMABELLEPEAU Rituels",
+    "slug": "amafleurdepeau",
+    "owner": "Direction AMABELLEPEAU",
+    "phone": "+225 07 99 10 81 08",
+    "banner": "assets/images/synced/merch_banner_merch-amafleurdepeau.jpg",
+    "status": "approved",
+    "commune": "Deux-Plateaux Vallons, Abidjan",
+    "category": "Coffrets Cadeaux & Rituels",
+    "updatedAt": "2026-12-06T18:37:17.342Z",
+    "isOfficial": true,
+    "joinedDate": "10 Fév 2026",
+    "waveNumber": "+225 07 99 10 81 08",
+    "salesVolume": 2200000,
+    "productsCount": 3,
+    "commissionRate": 15
   },
   {
-    id: 'merch-maison-botanique',
-    slug: 'maison-botanique',
-    name: 'Maison Botanique',
-    owner: 'Koffi Yao',
-    category: 'Savonnerie Artisanale',
-    commune: 'Cocody Angré, Abidjan',
-    phone: '+225 05 44 33 22 11',
-    waveNumber: '+225 05 44 33 22 11',
-    commissionRate: 15,
-    status: 'approved',
-    productsCount: 8,
-    salesVolume: 1120000,
-    isOfficial: false,
-    logo: 'assets/images/products/1.png',
-    banner: 'assets/images/products/1.png',
-    desc: 'Spécialiste de la saponification à froid et des huiles essentielles d\'Afrique de l\'Ouest.',
-    joinedDate: '20 Fév 2026'
-  },
-  {
-    id: 'merch-ivoire-naturals',
-    slug: 'ivoire-naturals',
-    name: 'Ivoire Naturals',
-    owner: 'Awa Diop',
-    category: 'Soins Éco-certifiés',
-    commune: 'Grand-Bassam Littoral',
-    phone: '+225 07 11 22 33 44',
-    waveNumber: '+225 07 11 22 33 44',
-    commissionRate: 15,
-    status: 'approved',
-    productsCount: 6,
-    salesVolume: 890000,
-    isOfficial: false,
-    logo: 'assets/images/products/2.png',
-    banner: 'assets/images/products/2.png',
-    desc: 'Huiles pures de première pression à froid et eaux florales distillées sur le littoral.',
-    joinedDate: '05 Mar 2026'
-  },
-  {
-    id: 'merch-aura-noire',
-    slug: 'aura-noire',
-    name: 'Aura Noire Cosmetics',
-    owner: 'Salif Traoré',
-    category: 'Beurres Rares d’Afrique',
-    commune: 'Marcory Biétry, Abidjan',
-    phone: '+225 01 23 45 67 89',
-    waveNumber: '+225 01 23 45 67 89',
-    commissionRate: 15,
-    status: 'approved',
-    productsCount: 5,
-    salesVolume: 940000,
-    isOfficial: false,
-    logo: 'assets/images/products/3.png',
-    banner: 'assets/images/products/3.png',
-    desc: 'Chantillys fouettées à la main, karité bio de Korhogo et beurres de mangue sauvages.',
-    joinedDate: '12 Mar 2026'
-  },
-  {
-    id: 'merch-bioclat-ci',
-    slug: 'bioclat-ci',
-    name: 'BioÉclat CI',
-    owner: 'Gisèle Konan',
-    category: 'Botanique & Aloe Vera',
-    commune: 'Plateau Centre, Abidjan',
-    phone: '+225 07 55 66 77 88',
-    waveNumber: '+225 07 55 66 77 88',
-    commissionRate: 15,
-    status: 'approved',
-    productsCount: 4,
-    salesVolume: 320000,
-    isOfficial: false,
-    logo: 'assets/images/products/4.png',
-    banner: 'assets/images/products/4.png',
-    desc: 'Formules à haute teneur en aloe vera frais cultivé biologiquement en Côte d\'Ivoire.',
-    joinedDate: '24 Oct 2026'
-  },
-  {
-    id: 'merch-botanica-sp',
-    slug: 'botanica-san-pedro',
-    name: 'Botanica San Pedro',
-    owner: 'Éric Beugré',
-    category: 'Soins Détox Marins',
-    commune: 'San Pedro Ville',
-    phone: '+225 05 99 88 77 66',
-    waveNumber: '+225 05 99 88 77 66',
-    commissionRate: 15,
-    status: 'approved',
-    productsCount: 3,
-    salesVolume: 410000,
-    isOfficial: false,
-    logo: 'assets/images/products/5.png',
-    banner: 'assets/images/products/5.png',
-    desc: 'Savons noirs purifiants au charbon de bambou et gommages minéraux marins.',
-    joinedDate: '26 Oct 2026'
+    "id": "merch-aura-noire",
+    "desc": "Chantillys fouettées à la main, karité bio de Korhogo et beurres de mangue sauvages.",
+    "logo": "assets/images/products/3.png",
+    "name": "Aura Noire Cosmetics",
+    "slug": "aura-noire",
+    "owner": "Salif Traoré",
+    "phone": "+225 01 23 45 67 89",
+    "banner": "assets/images/products/3.png",
+    "status": "suspended",
+    "commune": "Marcory Biétry, Abidjan",
+    "category": "Beurres Rares d’Afrique",
+    "updatedAt": "2026-12-03T11:19:44.283Z",
+    "isOfficial": false,
+    "joinedDate": "12 Mar 2026",
+    "waveNumber": "+225 01 23 45 67 89",
+    "salesVolume": 940000,
+    "productsCount": 5,
+    "commissionRate": 15
   }
+];
+
+const DEFAULT_DELETED_MERCHANTS = [
+  "merch-maison-botanique",
+  "maison-botanique",
+  "merch-ivoire-naturals",
+  "ivoire-naturals",
+  "merch-botanica-sp",
+  "botanica-san-pedro",
+  "merch-bioclat-ci",
+  "bioclat-ci"
 ];
 
 const DEFAULT_PARTNERS = [
   {
-    id: 'rep-1',
-    code: 'KOUAME15',
-    name: 'Jean-Marc Kouamé',
-    role: 'representative',
-    roleLabel: 'Représentant Mandaté',
-    zone: 'Abidjan — Cocody & Bingerville',
-    phone: '+225 07 89 45 12 00',
-    handle: '@jeanmarc_ci',
-    rate: 15,
-    commissionPercent: 15,
-    discountPercent: 5,
-    salesCount: 148,
-    usesCount: 148,
-    salesVolume: 3250000,
-    salesGenerated: 3250000,
-    commissionDue: 487500,
-    commissionEarned: 487500,
-    paidAmount: 350000,
-    paidCommission: 350000,
-    pendingBalance: 137500,
-    status: 'active',
-    joinedDate: '15 Jan 2026'
-  },
-  {
-    id: 'rep-2',
-    code: 'ESTELLE15',
-    name: 'Estelle Bamba',
-    role: 'representative',
-    roleLabel: 'Représentante Mandatée',
-    zone: 'Abidjan — Plateau & Marcory',
-    phone: '+225 05 12 34 56 78',
-    handle: '@estelle_beaute',
-    rate: 15,
-    commissionPercent: 15,
-    discountPercent: 5,
-    salesCount: 112,
-    usesCount: 112,
-    salesVolume: 2450000,
-    salesGenerated: 2450000,
-    commissionDue: 367500,
-    commissionEarned: 367500,
-    paidAmount: 300000,
-    paidCommission: 300000,
-    pendingBalance: 67500,
-    status: 'active',
-    joinedDate: '01 Fév 2026'
-  },
-  {
-    id: 'rep-3',
-    code: 'IBRAHIM15',
-    name: 'Ibrahim Cissé',
-    role: 'reseller',
-    roleLabel: 'Revendeur Mandaté',
-    zone: 'Abidjan — Yopougon & Attécoubé',
-    phone: '+225 01 98 76 54 32',
-    handle: '@ibrahim_savonnerie',
-    rate: 15,
-    commissionPercent: 15,
-    discountPercent: 5,
-    salesCount: 84,
-    usesCount: 84,
-    salesVolume: 1680000,
-    salesGenerated: 1680000,
-    commissionDue: 252000,
-    commissionEarned: 252000,
-    paidAmount: 200000,
-    paidCommission: 200000,
-    pendingBalance: 52000,
-    status: 'active',
-    joinedDate: '10 Fév 2026'
-  },
-  {
-    id: 'rep-4',
-    code: 'CLARISSE15',
-    name: 'Clarisse N’Goran',
-    role: 'representative',
-    roleLabel: 'Représentante Intérieur',
-    zone: 'Intérieur — San Pedro & Littoral',
-    phone: '+225 07 33 44 55 66',
-    handle: '@clarisse_naturelle',
-    rate: 15,
-    commissionPercent: 15,
-    discountPercent: 5,
-    salesCount: 65,
-    usesCount: 65,
-    salesVolume: 1320000,
-    salesGenerated: 1320000,
-    commissionDue: 198000,
-    commissionEarned: 198000,
-    paidAmount: 150000,
-    paidCommission: 150000,
-    pendingBalance: 48000,
-    status: 'active',
-    joinedDate: '20 Fév 2026'
-  },
-  {
-    id: 'inf-1',
-    code: 'AMABELLE10',
-    name: 'Aminata Koné',
-    role: 'influencer',
-    roleLabel: 'Ambassadrice Lifestyle',
-    zone: 'Abidjan — Cocody Deux Plateaux',
-    phone: '+225 07 12 34 56 78',
-    handle: '@aminata_naturelle',
-    rate: 15,
-    commissionPercent: 15,
-    discountPercent: 10,
-    salesCount: 184,
-    usesCount: 184,
-    salesVolume: 2760000,
-    salesGenerated: 2760000,
-    commissionDue: 414000,
-    commissionEarned: 414000,
-    paidAmount: 300000,
-    paidCommission: 300000,
-    pendingBalance: 114000,
-    status: 'active',
-    joinedDate: '05 Jan 2026'
-  },
-  {
-    id: 'inf-2',
-    code: 'BEARD2026',
-    name: 'Moussa Barbe Pro',
-    role: 'influencer',
-    roleLabel: 'Ambassadeur Homme & Barbe',
-    zone: 'Abidjan — Treichville',
-    phone: '+225 05 98 76 54 32',
-    handle: '@moussa_barber',
-    rate: 15,
-    commissionPercent: 15,
-    discountPercent: 10,
-    salesCount: 96,
-    usesCount: 96,
-    salesVolume: 1440000,
-    salesGenerated: 1440000,
-    commissionDue: 216000,
-    commissionEarned: 216000,
-    paidAmount: 150000,
-    paidCommission: 150000,
-    pendingBalance: 66000,
-    status: 'active',
-    joinedDate: '12 Jan 2026'
-  },
-  {
-    id: 'inf-3',
-    code: 'FATOU15',
-    name: 'Fatou Beauté CI',
-    role: 'affiliate',
-    roleLabel: 'Affiliée & Créatrice Beauté',
-    zone: 'Abidjan — Marcory Zone 4',
-    phone: '+225 01 23 45 67 89',
-    handle: '@fatou_beaute',
-    rate: 15,
-    commissionPercent: 15,
-    discountPercent: 10,
-    salesCount: 142,
-    usesCount: 142,
-    salesVolume: 1980000,
-    salesGenerated: 1980000,
-    commissionDue: 297000,
-    commissionEarned: 297000,
-    paidAmount: 200000,
-    paidCommission: 200000,
-    pendingBalance: 97000,
-    status: 'active',
-    joinedDate: '18 Jan 2026'
-  },
-  {
-    id: 'inf-4',
-    code: 'FLEUR20',
-    name: 'Aïcha Rituels',
-    role: 'influencer',
-    roleLabel: 'Ambassadrice Bien-Être',
-    zone: 'Abidjan — Koumassi',
-    phone: '+225 07 44 55 66 77',
-    handle: '@aicha_glow',
-    rate: 15,
-    commissionPercent: 15,
-    discountPercent: 10,
-    salesCount: 68,
-    usesCount: 68,
-    salesVolume: 1020000,
-    salesGenerated: 1020000,
-    commissionDue: 153000,
-    commissionEarned: 153000,
-    paidAmount: 153000,
-    paidCommission: 153000,
-    pendingBalance: 0,
-    status: 'active',
-    joinedDate: '25 Jan 2026'
+    "id": "inf-1796318745309",
+    "code": "JEANN73",
+    "name": "jeannette ashley soulounganga",
+    "rate": 15,
+    "role": "influencer",
+    "zone": "Cocody, Abidjan, Cote D'Ivoire",
+    "phone": "+2250787508920",
+    "handle": "@abidjan",
+    "status": "active",
+    "codeMode": "tracking_only",
+    "roleLabel": "Ambassadeur / Influenceur",
+    "updatedAt": "2026-12-08T22:16:07.926Z",
+    "usesCount": 1,
+    "joinedDate": "2026-12-03",
+    "paidAmount": 0,
+    "salesCount": 1,
+    "salesVolume": 2500,
+    "commissionDue": 375,
+    "paidCommission": 0,
+    "pendingBalance": 375,
+    "salesGenerated": 2500,
+    "discountPercent": 0,
+    "commissionEarned": 375,
+    "commissionPercent": 15,
+    "uniqueCustomersCount": 3,
+    "recurringCustomersCount": 0,
+    "trackRecurringCustomers": true
   }
+];
+
+const DEFAULT_DELETED_PARTNERS = [
+  "inf-4",
+  "inf-3",
+  "inf-2",
+  "inf-1",
+  "rep-4",
+  "rep-3",
+  "rep-2",
+  "rep-1"
 ];
 
 const DEFAULT_REPRESENTATIVES = DEFAULT_PARTNERS;
@@ -363,100 +153,624 @@ const HOUSE_PROMOS = {
   WELCOME:    { code: 'WELCOME',    discountPercent: 0,  discountFixed: 1000, label: '1 000 XOF offerts' }
 };
 
-/** Seeded recent tracked sales linked to DEFAULT_PARTNERS for visibility */
-const DEFAULT_PARTNER_SALES = [];
-
-/** Seeded recent payout history */
-const DEFAULT_PARTNER_PAYOUTS = [
-  { id: 'pay-seed-1', date: '2026-10-25', partnerId: 'rep-1', partnerName: 'Jean-Marc Kouamé', code: 'KOUAME15', amount: 350000, provider: 'wave', reference: 'TXN-WV-JM1025', notes: 'Règlement commissions Octobre', status: 'paid' },
-  { id: 'pay-seed-2', date: '2026-10-25', partnerId: 'inf-1', partnerName: 'Aminata Koné', code: 'AMABELLE10', amount: 300000, provider: 'wave', reference: 'TXN-WV-AK1025', notes: 'Règlement commissions Octobre', status: 'paid' },
-  { id: 'pay-seed-3', date: '2026-10-24', partnerId: 'rep-2', partnerName: 'Estelle Bamba', code: 'ESTELLE15', amount: 300000, provider: 'orange_money', reference: 'TXN-OM-EB1024', notes: 'Règlement commissions Octobre', status: 'paid' }
+/** Seeded synced tracked sales, payouts & recurring customers */
+const DEFAULT_PARTNER_SALES = [
+  {
+    "id": "sale-ABP-MX8BX1ESLBCL",
+    "code": "JEANN73",
+    "date": "2026-12-04T01:53:14.025Z",
+    "status": "pending_delivery",
+    "commune": "Cocody",
+    "orderId": "ABP-MX8BX1ESLBCL",
+    "codeMode": "tracking_only",
+    "credited": true,
+    "buyerName": "IMI Promotion",
+    "partnerId": "inf-1796318745309",
+    "updatedAt": "2026-12-04T01:53:14.030Z",
+    "buyerEmail": "imi.marketingnpromotion@gmail.com",
+    "buyerPhone": "070108108",
+    "customerKey": "tel:070108108",
+    "discountXof": 0,
+    "orderStatus": "payment_received",
+    "partnerName": "jeannette ashley soulounganga",
+    "partnerRole": "Ambassadeur / Influenceur",
+    "subtotalXof": 2500,
+    "netAmountXof": 2500,
+    "commissionXof": 375,
+    "orderTotalXof": 4000,
+    "paymentMethod": "whatsapp",
+    "commissionRate": 15,
+    "deliveryFeeXof": 1500,
+    "discountPercent": 0,
+    "isRecurringAuto": false,
+    "customerOrderSeq": 1,
+    "attributionSource": "code_first",
+    "isRecurringCustomer": false
+  }
 ];
+
+const DEFAULT_PARTNER_PAYOUTS = [
+  {
+    "id": "pay-seed-1",
+    "code": "KOUAME15",
+    "date": "2026-10-25",
+    "notes": "Règlement commissions Octobre",
+    "amount": 350000,
+    "status": "paid",
+    "provider": "wave",
+    "partnerId": "rep-1",
+    "reference": "TXN-WV-JM1025",
+    "partnerName": "Jean-Marc Kouamé"
+  },
+  {
+    "id": "pay-seed-2",
+    "code": "AMABELLE10",
+    "date": "2026-10-25",
+    "notes": "Règlement commissions Octobre",
+    "amount": 300000,
+    "status": "paid",
+    "provider": "wave",
+    "partnerId": "inf-1",
+    "reference": "TXN-WV-AK1025",
+    "partnerName": "Aminata Koné"
+  },
+  {
+    "id": "pay-seed-3",
+    "code": "ESTELLE15",
+    "date": "2026-10-24",
+    "notes": "Règlement commissions Octobre",
+    "amount": 300000,
+    "status": "paid",
+    "provider": "orange_money",
+    "partnerId": "rep-2",
+    "reference": "TXN-OM-EB1024",
+    "partnerName": "Estelle Bamba"
+  }
+];
+
+const DEFAULT_PARTNER_CUSTOMERS = [
+  {
+    "id": "cust-1796768167930-alh",
+    "email": "mbewelle@hotmail.com",
+    "phone": "+225 07 07 86 08 14",
+    "commune": "",
+    "linkedAt": "2026-12-08T22:16:07.926Z",
+    "partnerId": "inf-1796318745309",
+    "updatedAt": "2026-12-08T22:16:07.926Z",
+    "customerId": "cli-1796768167923",
+    "customerKey": "tel:0707860814",
+    "lastOrderId": null,
+    "ordersCount": 0,
+    "partnerCode": "JEANN73",
+    "partnerName": "jeannette ashley soulounganga",
+    "phoneDigits": "0707860814",
+    "customerName": "MBEWELE Obeo",
+    "firstOrderId": null,
+    "lastOrderDate": null,
+    "firstOrderDate": null,
+    "linkedAtSignUp": true,
+    "totalSpentNetXof": 0,
+    "totalCommissionXof": 0
+  },
+  {
+    "id": "cust-1796754860189-p3s",
+    "email": "ovrg.apparel@gmail.com",
+    "phone": "+225 07 99 10 81 08",
+    "commune": "",
+    "linkedAt": "2026-12-08T18:34:20.187Z",
+    "partnerId": "inf-1796318745309",
+    "updatedAt": "2026-12-08T18:34:20.187Z",
+    "customerId": "cli-1796754860186",
+    "customerKey": "tel:0799108108",
+    "lastOrderId": null,
+    "ordersCount": 0,
+    "partnerCode": "JEANN73",
+    "partnerName": "jeannette ashley soulounganga",
+    "phoneDigits": "0799108108",
+    "customerName": "Virgile Obeo",
+    "firstOrderId": null,
+    "lastOrderDate": null,
+    "firstOrderDate": null,
+    "linkedAtSignUp": true,
+    "totalSpentNetXof": 0,
+    "totalCommissionXof": 0
+  },
+  {
+    "id": "cust-1796347811538-meu",
+    "email": "imi.marketingnpromotion@gmail.com",
+    "phone": "",
+    "commune": "Cocody",
+    "linkedAt": "2026-12-04T01:30:11.537Z",
+    "partnerId": "inf-1796318745309",
+    "updatedAt": "2026-12-04T01:53:14.030Z",
+    "customerId": null,
+    "customerKey": "mail:imi.marketingnpromotion@gmail.com",
+    "lastOrderId": "ABP-MX8BX1ESLBCL",
+    "ordersCount": 1,
+    "partnerCode": "JEANN73",
+    "partnerName": "jeannette ashley soulounganga",
+    "phoneDigits": "",
+    "customerName": "IMI Promotion",
+    "firstOrderId": "ABP-MX8BX1ESLBCL",
+    "lastOrderDate": "2026-12-04T01:53:14.030Z",
+    "firstOrderDate": "2026-12-04T01:53:14.030Z",
+    "linkedAtSignUp": true,
+    "totalSpentNetXof": 2500,
+    "totalCommissionXof": 375
+  }
+];
+
+const DEFAULT_PROMOTIONS = [
+  {
+    "id": "promo-1796566109828",
+    "type": "banner",
+    "badge": "Promotion",
+    "title": "PACK FAMILIAL AMABELLEPEAU — 6 SAVONS",
+    "active": true,
+    "mediaUrl": "assets/images/synced/promo_img_promo-1796566109828.jpg",
+    "subtitle": "Faites le plein de vos savons préférés !",
+    "videoUrl": "",
+    "startDate": "2026-12-06",
+    "targetUrl": "Choisissez un assortiment de 6 savons AMABELLEPEAU ou optez pour 6 savons du même type.  Achetez 5 savons, recevez le 6ᵉ gratuitement !  Prix régulier : 15 000 FCFA Prix promo : 12 500 FCFA Vous économisez 2 500 FCFA — plus de 15%.  L’offre idéale pour toute la famille ou pour faire le plein de vos essentiels.  AMABELLEPEAU — La nature à fleur de peau !  Retrouvez-nous sur les réseaux : @amabellepeau et produitsamabellepeau",
+    "updatedAt": "2026-12-06T14:08:29.829Z"
+  },
+  {
+    "id": "promo-1",
+    "type": "banner",
+    "badge": "Offre Spéciale",
+    "title": "Offre Découverte de Bienvenue : -20% sur tout les produits Promo",
+    "active": true,
+    "endDate": "2026-12-31",
+    "mediaUrl": "assets/images/synced/promo_img_promo-1.jpg",
+    "subtitle": "Utilisez le code promo exclusif AMABELLE20 lors de votre commande.",
+    "videoUrl": "",
+    "startDate": "2026-10-01",
+    "targetUrl": "catalogue.html",
+    "updatedAt": "2026-12-03T19:07:28.079Z"
+  },
+  {
+    "id": "promo-2",
+    "type": "video",
+    "badge": "Vidéo & Démo",
+    "title": "Spotlight : AMABELLEBARBE Huile 100% Naturelle",
+    "active": true,
+    "endDate": "2026-12-31",
+    "mediaUrl": "assets/images/products/amabellebarbe-homme.jpg",
+    "subtitle": "Découvrez la vidéo exclusive du rituel d'entretien de barbe haut de gamme.",
+    "videoUrl": "",
+    "startDate": "2026-10-15",
+    "targetUrl": "produit.html?id=prod-kit-barbe-amabellebarbe",
+    "updatedAt": "2026-12-03T19:07:34.466Z"
+  },
+  {
+    "id": "promo-3",
+    "type": "advert",
+    "badge": "Édition Prestige",
+    "title": "Coffret Signature AMAFLEURDEPEAU Édition Limitée",
+    "active": true,
+    "endDate": "2026-12-31",
+    "mediaUrl": "assets/images/synced/promo_img_promo-3.jpg",
+    "subtitle": "L'alliance du beurre de karité, du miel sauvage et du curcuma d'exception.",
+    "videoUrl": "",
+    "startDate": "2026-10-20",
+    "targetUrl": "produit.html?id=prod-coffret-signature",
+    "updatedAt": "2026-12-03T19:07:40.427Z"
+  }
+];
+
+const DEFAULT_DELETED_PROMOTIONS = [];
 
 const DEFAULT_ORDERS = [
   {
-    id: 'AB-1048',
-    customerName: 'Mariam Coulibaly',
-    phone: '+225 07 88 12 34',
-    commune: 'Cocody Angré',
-    items: 'Savon CLARYLEX (200 g) x 2, Savon Miel x 1',
-    subtotal: 11500,
-    deliveryFee: 1500,
-    total: 13000,
-    paymentMethod: 'wave',
-    paymentStatus: 'succeeded',
-    orderStatus: 'preparing',
-    date: '29 Oct 2026, 13:45',
-    merchant: 'ETS Marie Andrea'
+    "id": "ABP-MX8BX1ESLBCL",
+    "date": "03 déc. 2026, 20:53",
+    "email": "imi.marketingnpromotion@gmail.com",
+    "items": "Le CLARYLEX — Visage & Corps (200 g) (x1)",
+    "notes": "",
+    "phone": "070108108",
+    "total": 4000,
+    "address": "Cocody, villa 108 (18 eme commissariat)",
+    "commune": "Cocody",
+    "codeMode": "tracking_only",
+    "discount": 0,
+    "landmark": "18 eme commissariat",
+    "merchant": "ETS Marie Andrea",
+    "rawItems": [
+      {
+        "id": "prod-clarylex-featured",
+        "qty": 1,
+        "name": "Le CLARYLEX — Visage & Corps (200 g)",
+        "price": 2500,
+        "merchant": "ETS Marie Andrea",
+        "merchantId": "ets-marie-andrea"
+      }
+    ],
+    "subtotal": 2500,
+    "createdAt": "2026-12-04T01:53:14.025Z",
+    "partnerId": "inf-1796318745309",
+    "promoCode": "JEANN73",
+    "updatedAt": "2026-12-04T01:53:14.025Z",
+    "deliveryFee": 1500,
+    "netSubtotal": 2500,
+    "orderNumber": "ABP-MX8BX1ESLBCL",
+    "orderStatus": "payment_received",
+    "partnerName": "jeannette ashley soulounganga",
+    "customerName": "IMI Promotion",
+    "merchantSlug": "ets-marie-andrea",
+    "paymentLabel": "WhatsApp Business",
+    "paymentMethod": "whatsapp",
+    "paymentStatus": "succeeded",
+    "deliveryMethod": "Livraison Standard Abidjan (24-48h)",
+    "discountPercent": 0,
+    "commissionAmount": 375,
+    "customerOrderSeq": 1,
+    "attributionSource": "code_first",
+    "commissionPercent": 15,
+    "isRecurringCustomer": false
   },
   {
-    id: 'AB-1047',
-    customerName: 'Yapi Kouamé',
-    phone: '+225 05 44 22 11',
-    commune: 'Marcory Zone 4',
-    items: 'Kit Entretien Barbe AMABELLEBARBE x 1',
-    subtotal: 15000,
-    deliveryFee: 1500,
-    total: 16500,
-    paymentMethod: 'orange_money',
-    paymentStatus: 'succeeded',
-    orderStatus: 'out_for_delivery',
-    date: '29 Oct 2026, 12:20',
-    merchant: 'AMABELLEBARBE Homme'
+    "id": "AB-1048",
+    "date": "29 Oct 2026, 13:45",
+    "items": "Savon CLARYLEX (200 g) x 2, Savon Miel x 1",
+    "phone": "+225 07 88 12 34",
+    "total": 13000,
+    "commune": "Cocody Angré",
+    "merchant": "ETS Marie Andrea",
+    "subtotal": 11500,
+    "deliveryFee": 1500,
+    "orderStatus": "preparing",
+    "customerName": "Mariam Coulibaly",
+    "paymentMethod": "wave",
+    "paymentStatus": "succeeded"
   },
   {
-    id: 'AB-1046',
-    customerName: 'Grace Amani',
-    phone: '+225 01 23 89 76',
-    commune: 'Plateau',
-    items: 'Coffret Signature AMAFLEURDEPEAU x 1',
-    subtotal: 18000,
-    deliveryFee: 1500,
-    total: 19500,
-    paymentMethod: 'wave',
-    paymentStatus: 'succeeded',
-    orderStatus: 'delivered',
-    date: '29 Oct 2026, 10:15',
-    merchant: 'AMAFLEURDEPEAU Rituels'
+    "id": "AB-1047",
+    "date": "29 Oct 2026, 12:20",
+    "items": "Kit Entretien Barbe AMABELLEBARBE x 1",
+    "phone": "+225 05 44 22 11",
+    "total": 16500,
+    "commune": "Marcory Zone 4",
+    "merchant": "AMABELLEBARBE Homme",
+    "subtotal": 15000,
+    "deliveryFee": 1500,
+    "orderStatus": "out_for_delivery",
+    "customerName": "Yapi Kouamé",
+    "paymentMethod": "orange_money",
+    "paymentStatus": "succeeded"
   },
   {
-    id: 'AB-1045',
-    customerName: 'Stéphane B.',
-    phone: '+225 07 55 11 99',
-    commune: 'Yopougon Maroc',
-    items: 'Savon Henné & Curcuma x 3',
-    subtotal: 10500,
-    deliveryFee: 2000,
-    total: 12500,
-    paymentMethod: 'cod',
-    paymentStatus: 'pending',
-    orderStatus: 'pending_payment',
-    date: '29 Oct 2026, 09:30',
-    merchant: 'ETS Marie Andrea'
+    "id": "AB-1046",
+    "date": "29 Oct 2026, 10:15",
+    "items": "Coffret Signature AMAFLEURDEPEAU x 1",
+    "phone": "+225 01 23 89 76",
+    "total": 19500,
+    "commune": "Plateau",
+    "merchant": "AMAFLEURDEPEAU Rituels",
+    "subtotal": 18000,
+    "deliveryFee": 1500,
+    "orderStatus": "delivered",
+    "customerName": "Grace Amani",
+    "paymentMethod": "wave",
+    "paymentStatus": "succeeded"
   },
   {
-    id: 'AB-1044',
-    customerName: 'Fanta Touré',
-    phone: '+225 05 99 33 22',
-    commune: 'Riviera Bonoumin',
-    items: 'Savon Gel Aloès x 2, Savon Carapa x 1',
-    subtotal: 10500,
-    deliveryFee: 1500,
-    total: 12000,
-    paymentMethod: 'wave',
-    paymentStatus: 'succeeded',
-    orderStatus: 'delivered',
-    date: '28 Oct 2026, 16:40',
-    merchant: 'ETS Marie Andrea'
+    "id": "AB-1045",
+    "date": "29 Oct 2026, 09:30",
+    "items": "Savon Henné & Curcuma x 3",
+    "phone": "+225 07 55 11 99",
+    "total": 12500,
+    "commune": "Yopougon Maroc",
+    "merchant": "ETS Marie Andrea",
+    "subtotal": 10500,
+    "deliveryFee": 2000,
+    "orderStatus": "pending_payment",
+    "customerName": "Stéphane B.",
+    "paymentMethod": "cod",
+    "paymentStatus": "pending"
+  },
+  {
+    "id": "AB-1044",
+    "date": "28 Oct 2026, 16:40",
+    "items": "Savon Gel Aloès x 2, Savon Carapa x 1",
+    "phone": "+225 05 99 33 22",
+    "total": 12000,
+    "commune": "Riviera Bonoumin",
+    "merchant": "ETS Marie Andrea",
+    "subtotal": 10500,
+    "deliveryFee": 1500,
+    "orderStatus": "delivered",
+    "customerName": "Fanta Touré",
+    "paymentMethod": "wave",
+    "paymentStatus": "succeeded"
+  }
+];
+
+const DEFAULT_SUBSCRIBERS = [
+  {
+    "id": "sub-1",
+    "name": "Awa Konan",
+    "email": "awa.konan@gmail.com",
+    "phone": "+225 07 48 99 21 00",
+    "status": "active",
+    "interest": "Savons dermatologiques & Teint",
+    "subscribedAt": "28 Oct 2026 14:22"
+  },
+  {
+    "id": "sub-2",
+    "name": "Jean-Marc Kouassi",
+    "email": "jm.kouassi@outlook.com",
+    "phone": "+225 05 01 22 34 56",
+    "status": "active",
+    "interest": "Soins Barbe & Homme (AMABELLEBARBE)",
+    "subscribedAt": "27 Oct 2026 09:15"
+  },
+  {
+    "id": "sub-3",
+    "name": "Fatou Bamba",
+    "email": "fatoubamba.ci@yahoo.fr",
+    "phone": "+225 01 44 88 12 30",
+    "status": "active",
+    "interest": "Coffrets Rituels & Cadeaux",
+    "subscribedAt": "26 Oct 2026 18:40"
+  }
+];
+
+const DEFAULT_DELETED_SUBSCRIBERS = [];
+
+const DEFAULT_CLIENT_ACCOUNTS = [
+  {
+    "id": "cli-1796768167955-rqp",
+    "name": "MBEWELE Obeo",
+    "email": "mbewelle@hotmail.com",
+    "phone": "+225 07 07 86 08 14",
+    "commune": "",
+    "lastName": "Obeo",
+    "addresses": [],
+    "createdAt": "2026-12-08T22:16:07.910Z",
+    "firstName": "MBEWELE",
+    "updatedAt": "2026-12-08T22:16:07.910Z",
+    "referredAt": "2026-12-08T22:16:07.910Z",
+    "authProvider": "email",
+    "passwordHash": "3eed418e811307a6d5f81050624b3e0e8115d3cbc36c8d23c314d746b69d7bd6",
+    "referredByCode": "JEANN73",
+    "referredByCodeMode": "tracking_only",
+    "referredByPartnerId": "inf-1796318745309",
+    "referredByPartnerName": "jeannette ashley soulounganga"
+  },
+  {
+    "id": "cli-1796754860203-ewt",
+    "name": "Virgile Obeo",
+    "email": "ovrg.apparel@gmail.com",
+    "phone": "+225 07 99 10 81 08",
+    "commune": "",
+    "lastName": "Obeo",
+    "addresses": [],
+    "createdAt": "2026-12-08T18:34:20.176Z",
+    "firstName": "Virgile",
+    "updatedAt": "2026-12-08T18:34:20.176Z",
+    "referredAt": "2026-12-08T18:34:20.176Z",
+    "authProvider": "email",
+    "passwordHash": "5bff40a09c92f0a55a9689e7333cf8a403ed853edd6f4807d73bdeb8481333d5",
+    "referredByCode": "JEANN73",
+    "referredByCodeMode": "tracking_only",
+    "referredByPartnerId": "inf-1796318745309",
+    "referredByPartnerName": "jeannette ashley soulounganga"
   }
 ];
 
 const AdminStore = {
+  SNAPSHOT_VERSION: ADMIN_SNAPSHOT_VERSION,
+  SNAPSHOT_APPLIED_KEY: 'abp_admin_snapshot_ver',
+  OUTBOX_KEY: 'abp_admin_outbox_v1',
+
+  _getDirtyDomains: function() {
+    try {
+      const raw = localStorage.getItem(this.OUTBOX_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.map(String);
+      }
+    } catch (e) {}
+    return [];
+  },
+
+  _markDomainDirty: function(domain, reason) {
+    if (!domain) return;
+    try {
+      const list = this._getDirtyDomains();
+      if (!list.includes(String(domain))) {
+        list.push(String(domain));
+        localStorage.setItem(this.OUTBOX_KEY, JSON.stringify(list));
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('abp_cloud_sync_offline', {
+          detail: { source: 'admin', domain, reason: reason || 'offline', pendingCount: list.length }
+        }));
+      }
+    } catch (e) {}
+  },
+
+  _clearDomainDirty: function(domain) {
+    try {
+      const list = this._getDirtyDomains().filter(d => d !== String(domain));
+      localStorage.setItem(this.OUTBOX_KEY, JSON.stringify(list));
+    } catch (e) {}
+  },
+
+  _mergeArrayByTimestamp: function(localArr, snapArr, keyFn, deletedSet, snapTs) {
+    const map = new Map();
+    const listLocal = Array.isArray(localArr) ? localArr : [];
+    const listSnap = Array.isArray(snapArr) ? snapArr : [];
+
+    listLocal.forEach(item => {
+      const k = keyFn(item);
+      if (!k || (deletedSet && deletedSet.has(k))) return;
+      map.set(k, item);
+    });
+
+    listSnap.forEach(sItem => {
+      const k = keyFn(sItem);
+      if (!k || (deletedSet && deletedSet.has(k))) return;
+      const lItem = map.get(k);
+      if (!lItem) {
+        map.set(k, { ...sItem });
+      } else {
+        const ct = sItem.updatedAt ? Date.parse(sItem.updatedAt) : snapTs;
+        const lt = lItem.updatedAt ? Date.parse(lItem.updatedAt) : (lItem.createdAt ? Date.parse(lItem.createdAt) : 0);
+        const ltValid = !isNaN(lt) && lt > 0;
+        if (!ltValid || ct > lt) {
+          map.set(k, { ...lItem, ...sItem });
+        }
+      }
+    });
+
+    return Array.from(map.values());
+  },
+
+  _ensureSnapshotApplied: function() {
+    if (this._snapshotChecked) return;
+    this._snapshotChecked = true;
+    try {
+      const applied = localStorage.getItem(this.SNAPSHOT_APPLIED_KEY);
+      if (applied === this.SNAPSHOT_VERSION) return;
+
+      const snapTs = Date.parse(this.SNAPSHOT_VERSION);
+
+      // Helper for merging deleted ID lists with snapshot deletions (unless item was edited AFTER snapTs)
+      const mergeDeleted = (delKey, defaultDeleted, localItems, itemKeyFn) => {
+        let localDel = [];
+        try {
+          const r = localStorage.getItem(delKey);
+          if (r) {
+            const p = JSON.parse(r);
+            if (Array.isArray(p)) localDel = p.map(String);
+          }
+        } catch (e) {}
+        const set = new Set(localDel);
+        const localMap = new Map();
+        (Array.isArray(localItems) ? localItems : []).forEach(it => {
+          const k = itemKeyFn(it);
+          if (k) localMap.set(k, it);
+        });
+        (defaultDeleted || []).forEach(did => {
+          const k = String(did);
+          const lItem = localMap.get(k);
+          if (!lItem) {
+            set.add(k);
+          } else {
+            const lt = lItem.updatedAt ? Date.parse(lItem.updatedAt) : 0;
+            if (!lt || isNaN(lt) || lt < snapTs) set.add(k);
+          }
+        });
+        localStorage.setItem(delKey, JSON.stringify(Array.from(set)));
+        return set;
+      };
+
+      const parseLS = (k) => {
+        try {
+          const r = localStorage.getItem(k);
+          if (r) {
+            const p = JSON.parse(r);
+            if (Array.isArray(p)) return p;
+          }
+        } catch (e) {}
+        return null;
+      };
+
+      // 1. Merchants
+      const localMerch = parseLS(this.MERCHANTS_KEY);
+      const delMerchSet = mergeDeleted(this.DELETED_MERCHANTS_KEY, DEFAULT_DELETED_MERCHANTS, localMerch, m => m && String(m.slug || m.id));
+      const mergedMerch = this._mergeArrayByTimestamp(localMerch, DEFAULT_MERCHANTS, m => m && String(m.slug || m.id), delMerchSet, snapTs);
+      this._writeMerchantsRaw(mergedMerch);
+
+      // 2. Partners
+      const localPartners = parseLS(this.PARTNERS_KEY);
+      const delPartnerSet = mergeDeleted(this.DELETED_PARTNERS_KEY, DEFAULT_DELETED_PARTNERS, localPartners, p => p && String(p.id));
+      const mergedPartners = this._mergeArrayByTimestamp(localPartners, DEFAULT_PARTNERS, p => p && String(p.id), delPartnerSet, snapTs);
+      localStorage.setItem(this.PARTNERS_KEY, JSON.stringify(mergedPartners));
+      localStorage.setItem('abp_admin_representatives', JSON.stringify(mergedPartners));
+      localStorage.setItem('abp_admin_influencers', JSON.stringify(mergedPartners));
+
+      // 3. Promotions
+      const localPromos = parseLS('abp_admin_promotions');
+      const delPromoSet = mergeDeleted(this.DELETED_PROMOS_KEY, DEFAULT_DELETED_PROMOTIONS, localPromos, p => p && String(p.id));
+      const mergedPromos = this._mergeArrayByTimestamp(localPromos, DEFAULT_PROMOTIONS, p => p && String(p.id), delPromoSet, snapTs);
+      this._writePromotionsRaw(mergedPromos);
+
+      // 4. Orders, Sales, Payouts, Customers, Subscribers, Clients
+      const mergedOrders = this._mergeArrayByTimestamp(parseLS('abp_admin_orders'), DEFAULT_ORDERS, o => o && String(o.id || o.orderNumber).toUpperCase(), null, snapTs);
+      localStorage.setItem('abp_admin_orders', JSON.stringify(mergedOrders));
+
+      const mergedSales = this._mergeArrayByTimestamp(parseLS(this.PARTNER_SALES_KEY), DEFAULT_PARTNER_SALES, s => s && String(s.orderId || s.id).toUpperCase(), null, snapTs);
+      localStorage.setItem(this.PARTNER_SALES_KEY, JSON.stringify(mergedSales));
+
+      const mergedPayouts = this._mergeArrayByTimestamp(parseLS(this.PARTNER_PAYOUTS_KEY), DEFAULT_PARTNER_PAYOUTS, p => p && String(p.id), null, snapTs);
+      localStorage.setItem(this.PARTNER_PAYOUTS_KEY, JSON.stringify(mergedPayouts));
+
+      const mergedCusts = this._mergeArrayByTimestamp(parseLS(this.PARTNER_CUSTOMERS_KEY), DEFAULT_PARTNER_CUSTOMERS, c => c && String(c.customerKey), null, snapTs);
+      localStorage.setItem(this.PARTNER_CUSTOMERS_KEY, JSON.stringify(mergedCusts));
+
+      const localSubs = parseLS('abp_newsletter_subscribers');
+      const delSubSet = mergeDeleted(this.DELETED_SUBS_KEY, DEFAULT_DELETED_SUBSCRIBERS, localSubs, s => s && String(s.id));
+      const mergedSubs = this._mergeArrayByTimestamp(localSubs, DEFAULT_SUBSCRIBERS, s => s && String(s.id), delSubSet, snapTs);
+      localStorage.setItem('abp_newsletter_subscribers', JSON.stringify(mergedSubs));
+
+      const mergedClients = this._mergeArrayByTimestamp(parseLS(this.CLIENT_ACCOUNTS_KEY), DEFAULT_CLIENT_ACCOUNTS, c => c && c.email && String(c.email).toLowerCase(), null, snapTs);
+      localStorage.setItem(this.CLIENT_ACCOUNTS_KEY, JSON.stringify(mergedClients));
+
+      localStorage.setItem(this.SNAPSHOT_APPLIED_KEY, this.SNAPSHOT_VERSION);
+    } catch (e) {
+      console.warn('[AdminStore] snapshot bootstrap error:', e);
+    }
+  },
+
+  _writeMerchantsRaw: function(data) {
+    if (typeof ABPStorage !== 'undefined') {
+      const slimMerch = data.map(m => {
+        const out = Object.assign({}, m);
+        if (out.logo && out.logo.startsWith('data:')) {
+          ABPStorage.setImage('merch_logo_' + m.id, out.logo);
+          out.logo = 'idb:merch_logo_' + m.id;
+        }
+        if (out.banner && out.banner.startsWith('data:')) {
+          ABPStorage.setImage('merch_banner_' + m.id, out.banner);
+          out.banner = 'idb:merch_banner_' + m.id;
+        }
+        return out;
+      });
+      ABPStorage.safeSetItem(this.MERCHANTS_KEY, JSON.stringify(slimMerch));
+    } else {
+      localStorage.setItem(this.MERCHANTS_KEY, JSON.stringify(data));
+    }
+  },
+
+  _writePromotionsRaw: function(data) {
+    if (typeof ABPStorage !== 'undefined') {
+      const slimPromo = data.map(pr => {
+        let updatedMedia = pr.mediaUrl;
+        if (pr.mediaUrl && pr.mediaUrl.startsWith('data:')) {
+          ABPStorage.setImage('promo_img_' + pr.id, pr.mediaUrl);
+          updatedMedia = 'idb:promo_img_' + pr.id;
+        }
+        let updatedVideo = pr.videoUrl;
+        if (pr.videoUrl && pr.videoUrl.startsWith('data:')) {
+          ABPStorage.setImage('promo_vid_' + pr.id, pr.videoUrl);
+          updatedVideo = 'idb:promo_vid_' + pr.id;
+        }
+        return Object.assign({}, pr, { mediaUrl: updatedMedia, videoUrl: updatedVideo });
+      });
+      ABPStorage.safeSetItem('abp_admin_promotions', JSON.stringify(slimPromo));
+    } else {
+      localStorage.setItem('abp_admin_promotions', JSON.stringify(data));
+    }
+  },
+
   // ── Merchants ──
   MERCHANTS_KEY: 'abp_admin_merchants',
   DELETED_MERCHANTS_KEY: 'abp_deleted_merchants_v1',
 
   getDeletedMerchantIds: function() {
+    this._ensureSnapshotApplied();
     try {
       const s = localStorage.getItem(this.DELETED_MERCHANTS_KEY);
       if (s) {
@@ -464,7 +778,7 @@ const AdminStore = {
         if (Array.isArray(parsed)) return parsed.map(String);
       }
     } catch(e) {}
-    return [];
+    return [...DEFAULT_DELETED_MERCHANTS];
   },
 
   _slugify: function(str) {
@@ -735,9 +1049,11 @@ const AdminStore = {
         },
         body: payloadJson
       });
-      if (!res.ok) return { success: false, error: await res.text() };
+      if (!res.ok) { this._markDomainDirty('merchants', 'http_' + res.status); return { success: false, error: await res.text() }; }
+      this._clearDomainDirty('merchants');
       return { success: true, count: cloudSafeMerchants.length };
     } catch (e) {
+      this._markDomainDirty('merchants', e.message || 'network_error');
       console.warn('[AdminStore CloudSync] pushMerchants error:', e);
       return { success: false, error: e.message };
     }
@@ -765,8 +1081,12 @@ const AdminStore = {
       if (!Array.isArray(records)) return null;
 
       const delRow = records.find(r => r.id === '_deleted_merchants');
+      let hasLocalOnlyMerchDel = false;
       if (delRow && Array.isArray(delRow.data)) {
-        const mergedDel = Array.from(new Set([...this.getDeletedMerchantIds(), ...delRow.data.map(String)]));
+        const cloudDelSet = new Set(delRow.data.map(String));
+        const localDel = this.getDeletedMerchantIds();
+        hasLocalOnlyMerchDel = localDel.some(id => !cloudDelSet.has(id));
+        const mergedDel = Array.from(new Set([...localDel, ...cloudDelSet]));
         try { localStorage.setItem(this.DELETED_MERCHANTS_KEY, JSON.stringify(mergedDel)); } catch (e) {}
       }
 
@@ -776,7 +1096,7 @@ const AdminStore = {
         const localList = this.getMerchants();
         const mergedMap = new Map();
         const cloudKeys = new Set();
-        let shouldPushBack = false;
+        let shouldPushBack = hasLocalOnlyMerchDel;
 
         localList.forEach(lm => {
           if (lm && lm.id && !deletedNow.includes(String(lm.id)) && !deletedNow.includes(String(lm.slug))) {
@@ -958,6 +1278,7 @@ const AdminStore = {
   MIN_PAYOUT_THRESHOLD_XOF: 2000,
 
   getDeletedPartnerIds: function() {
+    this._ensureSnapshotApplied();
     try {
       const raw = localStorage.getItem(this.DELETED_PARTNERS_KEY);
       if (raw) {
@@ -965,7 +1286,7 @@ const AdminStore = {
         if (Array.isArray(parsed)) return parsed.map(String);
       }
     } catch (e) {}
-    return [];
+    return [...DEFAULT_DELETED_PARTNERS];
   },
 
   formatXOF: function(amount) {
@@ -1031,6 +1352,7 @@ const AdminStore = {
   },
 
   getPartnerCustomers: function() {
+    this._ensureSnapshotApplied();
     try {
       const raw = localStorage.getItem(this.PARTNER_CUSTOMERS_KEY);
       if (raw) {
@@ -1038,7 +1360,7 @@ const AdminStore = {
         if (Array.isArray(parsed)) return parsed;
       }
     } catch (e) {}
-    return [];
+    return DEFAULT_PARTNER_CUSTOMERS.map(c => ({ ...c }));
   },
 
   savePartnerCustomers: function(customers, skipCloudPush) {
@@ -1444,9 +1766,11 @@ const AdminStore = {
         },
         body: payloadJson
       });
-      if (!res.ok) return { success: false, error: await res.text() };
+      if (!res.ok) { this._markDomainDirty('partners', 'http_' + res.status); return { success: false, error: await res.text() }; }
+      this._clearDomainDirty('partners');
       return { success: true, count: rawPartners.length };
     } catch (e) {
+      this._markDomainDirty('partners', e.message || 'network_error');
       console.warn('[AdminStore CloudSync] pushPartners error:', e);
       return { success: false, error: e.message };
     }
@@ -1468,8 +1792,12 @@ const AdminStore = {
       if (!Array.isArray(records)) return null;
 
       const delRow = records.find(r => r.id === '_deleted_partners');
+      let hasLocalOnlyPartnerDel = false;
       if (delRow && Array.isArray(delRow.data)) {
-        const mergedDel = Array.from(new Set([...this.getDeletedPartnerIds(), ...delRow.data.map(String)]));
+        const cloudDelSet = new Set(delRow.data.map(String));
+        const localDel = this.getDeletedPartnerIds();
+        hasLocalOnlyPartnerDel = localDel.some(id => !cloudDelSet.has(id));
+        const mergedDel = Array.from(new Set([...localDel, ...cloudDelSet]));
         try { localStorage.setItem(this.DELETED_PARTNERS_KEY, JSON.stringify(mergedDel)); } catch (e) {}
       }
 
@@ -1479,7 +1807,7 @@ const AdminStore = {
         const localList = this.getPartners();
         const mergedMap = new Map();
         const cloudIds = new Set();
-        let shouldPushBack = false;
+        let shouldPushBack = hasLocalOnlyPartnerDel;
 
         localList.forEach(lp => {
           if (lp && lp.id && !deletedNow.includes(String(lp.id))) {
@@ -1650,6 +1978,7 @@ const AdminStore = {
 
   // ── Partner Sales, Payouts & Recurring Customers Ledgers + Cloud Sync ──
   getPartnerSales: function() {
+    this._ensureSnapshotApplied();
     try {
       const s = localStorage.getItem(this.PARTNER_SALES_KEY);
       if (s) {
@@ -1657,7 +1986,7 @@ const AdminStore = {
         if (Array.isArray(parsed)) return parsed;
       }
     } catch(e) {}
-    return [...DEFAULT_PARTNER_SALES];
+    return DEFAULT_PARTNER_SALES.map(s => ({ ...s }));
   },
 
   savePartnerSales: function(sales, skipCloudPush) {
@@ -1948,9 +2277,11 @@ const AdminStore = {
         },
         body: payloadJson
       });
-      if (!res.ok) return { success: false, error: await res.text() };
+      if (!res.ok) { this._markDomainDirty('ledgers', 'http_' + res.status); return { success: false, error: await res.text() }; }
+      this._clearDomainDirty('ledgers');
       return { success: true };
     } catch (e) {
+      this._markDomainDirty('ledgers', e.message || 'network_error');
       console.warn('[AdminStore CloudSync] pushAffiliationLedgers error:', e);
       return { success: false, error: e.message };
     }
@@ -2211,6 +2542,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
 
   // ── Orders (+ Supabase Cloud Sync) ──
   getOrders: function() {
+    this._ensureSnapshotApplied();
     try {
       const s = localStorage.getItem('abp_admin_orders');
       if (s) {
@@ -2253,9 +2585,11 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         },
         body: payloadJson
       });
-      if (!res.ok) return { success: false, error: await res.text() };
+      if (!res.ok) { this._markDomainDirty('orders', 'http_' + res.status); return { success: false, error: await res.text() }; }
+      this._clearDomainDirty('orders');
       return { success: true, count: rawOrders.length };
     } catch (e) {
+      this._markDomainDirty('orders', e.message || 'network_error');
       console.warn('[AdminStore CloudSync] pushOrders error:', e);
       return { success: false, error: e.message };
     }
@@ -2275,7 +2609,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
       if (dirRow && Array.isArray(dirRow.data)) {
         const mergedMap = new Map();
         const cloudIds = new Set();
-        let shouldPushBack = false;
+        let shouldPushBack = hasLocalOnlyPromoDel;
         localOrders.forEach(lo => { if (lo && (lo.id || lo.orderNumber)) mergedMap.set(String(lo.id || lo.orderNumber).toUpperCase(), lo); });
         dirRow.data.forEach(co => {
           if (!co || (!co.id && !co.orderNumber)) return;
@@ -2331,6 +2665,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
   DELETED_PROMOS_KEY: 'abp_deleted_promotions_v1',
 
   getDeletedPromotionIds: function() {
+    this._ensureSnapshotApplied();
     try {
       const raw = localStorage.getItem(this.DELETED_PROMOS_KEY);
       if (raw) {
@@ -2338,7 +2673,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         if (Array.isArray(parsed)) return parsed.map(String);
       }
     } catch (e) {}
-    return [];
+    return [...DEFAULT_DELETED_PROMOTIONS];
   },
 
   getPromotions: function() {
@@ -2355,45 +2690,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     } catch(e){}
 
     if (!Array.isArray(list)) {
-      const defaultPromos = [
-        {
-          id: 'promo-1',
-          title: 'Offre Découverte de Bienvenue : -10% sur tout le catalogue',
-          subtitle: 'Utilisez le code promo exclusif AMABELLE10 lors de votre commande.',
-          type: 'banner', // 'banner', 'video', 'advert'
-          mediaUrl: 'assets/images/products/ets-marie-andrea-catalogue.jpg',
-          badge: 'Offre Spéciale',
-          targetUrl: 'catalogue.html',
-          active: true,
-          startDate: '2026-10-01',
-          endDate: '2026-12-31'
-        },
-        {
-          id: 'promo-2',
-          title: 'Spotlight : AMABELLEBARBE Huile 100% Naturelle',
-          subtitle: 'Découvrez la vidéo exclusive du rituel d\'entretien de barbe haut de gamme.',
-          type: 'video',
-          mediaUrl: 'assets/images/products/amabellebarbe-homme.jpg',
-          videoUrl: '',
-          badge: 'Vidéo & Démo',
-          targetUrl: 'produit.html?id=prod-kit-barbe-amabellebarbe',
-          active: true,
-          startDate: '2026-10-15',
-          endDate: '2026-12-31'
-        },
-        {
-          id: 'promo-3',
-          title: 'Coffret Signature AMAFLEURDEPEAU Édition Limitée',
-          subtitle: 'L\'alliance du beurre de karité, du miel sauvage et du curcuma d\'exception.',
-          type: 'advert',
-          mediaUrl: 'assets/images/products/amafleurdepeau-coffret.png',
-          badge: 'Édition Prestige',
-          targetUrl: 'produit.html?id=prod-coffret-signature',
-          active: true,
-          startDate: '2026-10-20',
-          endDate: '2026-12-31'
-        }
-      ].filter(p => !deletedIds.includes(String(p.id)));
+      const defaultPromos = DEFAULT_PROMOTIONS.filter(p => !deletedIds.includes(String(p.id))).map(p => ({ ...p }));
       this.savePromotions(defaultPromos, true);
       return defaultPromos;
     }
@@ -2720,9 +3017,11 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         },
         body: payloadJson
       });
-      if (!res.ok) return { success: false, error: await res.text() };
+      if (!res.ok) { this._markDomainDirty('promotions', 'http_' + res.status); return { success: false, error: await res.text() }; }
+      this._clearDomainDirty('promotions');
       return { success: true, count: cloudSafePromos.length };
     } catch (e) {
+      this._markDomainDirty('promotions', e.message || 'network_error');
       console.warn('[AdminStore CloudSync] pushPromotions error:', e);
       return { success: false, error: e.message };
     }
@@ -2744,8 +3043,12 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
       if (!Array.isArray(records)) return null;
 
       const delRow = records.find(r => r.id === '_deleted_promotions');
+      let hasLocalOnlyPromoDel = false;
       if (delRow && Array.isArray(delRow.data)) {
-        const mergedDel = Array.from(new Set([...this.getDeletedPromotionIds(), ...delRow.data.map(String)]));
+        const cloudDelSet = new Set(delRow.data.map(String));
+        const localDel = this.getDeletedPromotionIds();
+        hasLocalOnlyPromoDel = localDel.some(id => !cloudDelSet.has(id));
+        const mergedDel = Array.from(new Set([...localDel, ...cloudDelSet]));
         try { localStorage.setItem(this.DELETED_PROMOS_KEY, JSON.stringify(mergedDel)); } catch (e) {}
       }
 
@@ -2901,6 +3204,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     return [];
   },
   getSubscribers: function() {
+    this._ensureSnapshotApplied();
     const deletedIds = this.getDeletedSubscriberIds();
     try {
       const s = localStorage.getItem('abp_newsletter_subscribers');
@@ -2909,35 +3213,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         if (Array.isArray(parsed)) return parsed.filter(x => x && !deletedIds.includes(String(x.id)));
       }
     } catch(e){}
-    const defaultSubscribers = [
-      {
-        id: 'sub-1',
-        name: 'Awa Konan',
-        email: 'awa.konan@gmail.com',
-        phone: '+225 07 48 99 21 00',
-        interest: 'Savons dermatologiques & Teint',
-        subscribedAt: '28 Oct 2026 14:22',
-        status: 'active'
-      },
-      {
-        id: 'sub-2',
-        name: 'Jean-Marc Kouassi',
-        email: 'jm.kouassi@outlook.com',
-        phone: '+225 05 01 22 34 56',
-        interest: 'Soins Barbe & Homme (AMABELLEBARBE)',
-        subscribedAt: '27 Oct 2026 09:15',
-        status: 'active'
-      },
-      {
-        id: 'sub-3',
-        name: 'Fatou Bamba',
-        email: 'fatoubamba.ci@yahoo.fr',
-        phone: '+225 01 44 88 12 30',
-        interest: 'Coffrets Rituels & Cadeaux',
-        subscribedAt: '26 Oct 2026 18:40',
-        status: 'active'
-      }
-    ].filter(x => !deletedIds.includes(String(x.id)));
+    const defaultSubscribers = DEFAULT_SUBSCRIBERS.filter(x => !deletedIds.includes(String(x.id))).map(s => ({ ...s }));
     localStorage.setItem('abp_newsletter_subscribers', JSON.stringify(defaultSubscribers));
     return defaultSubscribers;
   },
@@ -2973,8 +3249,11 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         },
         body: payloadJson
       });
-      return { success: res.ok };
+      if (!res.ok) { this._markDomainDirty('subscribers', 'http_' + res.status); return { success: false }; }
+      this._clearDomainDirty('subscribers');
+      return { success: true };
     } catch (e) {
+      this._markDomainDirty('subscribers', e.message || 'network_error');
       return { success: false, error: e.message };
     }
   },
@@ -3057,6 +3336,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
   // ── Client Accounts Registry (+ Supabase Cloud Sync) ──
   CLIENT_ACCOUNTS_KEY: 'abp_client_accounts_v1',
   getClientAccounts: function() {
+    this._ensureSnapshotApplied();
     try {
       const raw = localStorage.getItem(this.CLIENT_ACCOUNTS_KEY);
       if (raw) {
@@ -3064,7 +3344,7 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         if (Array.isArray(parsed)) return parsed;
       }
     } catch (e) {}
-    return [];
+    return DEFAULT_CLIENT_ACCOUNTS.map(c => ({ ...c }));
   },
   saveClientAccounts: function(accounts, skipCloudPush) {
     try {
@@ -3094,8 +3374,11 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
         },
         body: payloadJson
       });
-      return { success: res.ok };
+      if (!res.ok) { this._markDomainDirty('clients', 'http_' + res.status); return { success: false }; }
+      this._clearDomainDirty('clients');
+      return { success: true };
     } catch (e) {
+      this._markDomainDirty('clients', e.message || 'network_error');
       return { success: false, error: e.message };
     }
   },
@@ -3252,9 +3535,115 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
     return null;
   },
 
+  flushOfflineQueue: async function() {
+    const dirty = this._getDirtyDomains();
+    if (dirty.length === 0) return true;
+    const actions = {
+      merchants: () => this.pushMerchantsToCloud(),
+      partners: () => this.pushPartnersToCloud(),
+      ledgers: () => this.pushAffiliationLedgersToCloud(),
+      orders: () => this.pushOrdersToCloud(),
+      promotions: () => this.pushPromotionsToCloud(),
+      subscribers: () => this.pushSubscribersToCloud(),
+      clients: () => this.pushClientAccountsToCloud()
+    };
+    for (const d of dirty) {
+      if (actions[d]) await actions[d]();
+    }
+    return this._getDirtyDomains().length === 0;
+  },
+
+  exportOfflineBackup: function() {
+    const products = (typeof ProductStore !== 'undefined' && ProductStore.getAll) ? ProductStore.getAll() : [];
+    const deletedProducts = (typeof ProductStore !== 'undefined' && ProductStore.getDeletedIds) ? ProductStore.getDeletedIds() : [];
+    return {
+      format: 'amabellepeau-backup-v1',
+      exportedAt: new Date().toISOString(),
+      products,
+      deletedProducts,
+      merchants: this.getMerchants(),
+      deletedMerchants: this.getDeletedMerchantIds(),
+      partners: this.getPartners(),
+      deletedPartners: this.getDeletedPartnerIds(),
+      partnerSales: this.getPartnerSales(),
+      partnerPayouts: this.getPartnerPayouts(),
+      partnerCustomers: this.getPartnerCustomers(),
+      promotions: this.getPromotions(),
+      deletedPromotions: this.getDeletedPromotionIds(),
+      orders: this.getOrders(),
+      subscribers: this.getSubscribers(),
+      deletedSubscribers: this.getDeletedSubscriberIds(),
+      clientAccounts: this.getClientAccounts()
+    };
+  },
+
+  importOfflineBackup: function(backup) {
+    if (!backup || typeof backup !== 'object') {
+      throw new Error('Fichier de sauvegarde invalide.');
+    }
+    if (Array.isArray(backup.deletedProducts)) {
+      localStorage.setItem('abp_deleted_products_v1', JSON.stringify(backup.deletedProducts));
+    }
+    if (Array.isArray(backup.products) && typeof ProductStore !== 'undefined') {
+      ProductStore.save(backup.products);
+      localStorage.setItem(ProductStore.SNAPSHOT_APPLIED_KEY, ProductStore.SNAPSHOT_VERSION);
+      ProductStore.pushAllToCloud();
+    }
+    if (Array.isArray(backup.deletedMerchants)) {
+      localStorage.setItem(this.DELETED_MERCHANTS_KEY, JSON.stringify(backup.deletedMerchants));
+    }
+    if (Array.isArray(backup.merchants)) {
+      this.saveMerchants(backup.merchants);
+    }
+    if (Array.isArray(backup.deletedPartners)) {
+      localStorage.setItem(this.DELETED_PARTNERS_KEY, JSON.stringify(backup.deletedPartners));
+    }
+    if (Array.isArray(backup.partners)) {
+      this.savePartners(backup.partners);
+    }
+    if (Array.isArray(backup.partnerSales)) {
+      this.savePartnerSales(backup.partnerSales, true);
+    }
+    if (Array.isArray(backup.partnerPayouts)) {
+      this.savePartnerPayouts(backup.partnerPayouts, true);
+    }
+    if (Array.isArray(backup.partnerCustomers)) {
+      this.savePartnerCustomers(backup.partnerCustomers, true);
+    }
+    this.pushAffiliationLedgersToCloud();
+    if (Array.isArray(backup.deletedPromotions)) {
+      localStorage.setItem(this.DELETED_PROMOS_KEY, JSON.stringify(backup.deletedPromotions));
+    }
+    if (Array.isArray(backup.promotions)) {
+      this.savePromotions(backup.promotions);
+    }
+    if (Array.isArray(backup.orders)) {
+      this.saveOrders(backup.orders);
+    }
+    if (Array.isArray(backup.deletedSubscribers)) {
+      localStorage.setItem(this.DELETED_SUBS_KEY, JSON.stringify(backup.deletedSubscribers));
+    }
+    if (Array.isArray(backup.subscribers)) {
+      this.saveSubscribers(backup.subscribers);
+    }
+    if (Array.isArray(backup.clientAccounts)) {
+      this.saveClientAccounts(backup.clientAccounts);
+    }
+    localStorage.setItem(this.SNAPSHOT_APPLIED_KEY, this.SNAPSHOT_VERSION);
+    return {
+      success: true,
+      products: (Array.isArray(backup.products) ? backup.products.length : 0),
+      merchants: this.getMerchants().length,
+      promotions: this.getPromotions().length,
+      partners: this.getPartners().length,
+      orders: this.getOrders().length
+    };
+  },
+
   syncAllFromCloud: async function() {
     this._lastFullSyncAt = Date.now();
-    return Promise.allSettled([
+    await this.flushOfflineQueue().catch(() => false);
+    const results = await Promise.allSettled([
       this.syncMerchantsFromCloud(),
       this.syncPromotionsFromCloud(),
       this.syncPartnersFromCloud(),
@@ -3263,6 +3652,15 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
       this.syncSubscribersFromCloud(),
       this.syncClientAccountsFromCloud()
     ]);
+    const anyFulfilledData = results.some(r => r.status === 'fulfilled' && r.value !== null);
+    if (anyFulfilledData && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('abp_admin_cloud_sync_ok'));
+    } else if (!anyFulfilledData && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('abp_cloud_sync_offline', {
+        detail: { source: 'admin', reason: 'unreachable', pendingCount: this._getDirtyDomains().length }
+      }));
+    }
+    return results;
   }
 };
 
@@ -3275,6 +3673,9 @@ if (typeof window !== 'undefined') {
     setTimeout(() => {
       AdminStore.syncAllFromCloud();
     }, 60);
+    window.addEventListener('online', () => {
+      AdminStore.syncAllFromCloud();
+    });
     if (AdminStore._isAdminContext()) {
       const refreshOnFocus = () => {
         const now = Date.now();

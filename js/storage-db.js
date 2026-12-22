@@ -14,6 +14,27 @@
     cache: {},
     ready: false,
     _initPromise: null,
+    _pendingDbOps: new Map(),
+
+    _flushPendingDbOps: function() {
+      if (!this._db || this._pendingDbOps.size === 0) return Promise.resolve();
+      const ops = Array.from(this._pendingDbOps.entries());
+      this._pendingDbOps.clear();
+      return new Promise((resolve) => {
+        try {
+          const tx = this._db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          ops.forEach(([k, op]) => {
+            if (op.type === 'put') store.put(op.value, k);
+            else if (op.type === 'del') store.delete(k);
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (e) {
+          resolve();
+        }
+      });
+    },
 
     init: function() {
       if (this._initPromise) return this._initPromise;
@@ -48,20 +69,24 @@
               cursorReq.onsuccess = (ev) => {
                 const cursor = ev.target.result;
                 if (cursor) {
-                  ABPStorage.cache[cursor.key] = cursor.value;
+                  if (!ABPStorage._pendingDbOps.has(cursor.key)) {
+                    ABPStorage.cache[cursor.key] = cursor.value;
+                  }
                   cursor.continue();
                 } else {
-                  ABPStorage.ready = true;
-                  // Auto-migrate any unmigrated data URLs from localStorage
-                  ABPStorage.proactiveMigrateBloat();
+                  ABPStorage._flushPendingDbOps().then(() => {
+                    ABPStorage.ready = true;
+                    // Auto-migrate any unmigrated data URLs from localStorage
+                    ABPStorage.proactiveMigrateBloat();
 
-                  window.dispatchEvent(new CustomEvent('abp_storage_ready'));
-                  if (typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent('abp_products_updated'));
-                    window.dispatchEvent(new CustomEvent('abp_promotions_updated'));
-                    window.dispatchEvent(new CustomEvent('abp_merchants_updated'));
-                  }
-                  resolve();
+                    window.dispatchEvent(new CustomEvent('abp_storage_ready'));
+                    if (typeof window !== 'undefined') {
+                      window.dispatchEvent(new CustomEvent('abp_products_updated'));
+                      window.dispatchEvent(new CustomEvent('abp_promotions_updated'));
+                      window.dispatchEvent(new CustomEvent('abp_merchants_updated'));
+                    }
+                    resolve();
+                  });
                 }
               };
               cursorReq.onerror = () => {
@@ -210,7 +235,10 @@
       this.cache[cleanKey] = dataUrl;
 
       return new Promise((resolve) => {
-        if (!this._db) return resolve();
+        if (!this._db) {
+          this._pendingDbOps.set(cleanKey, { type: 'put', value: dataUrl });
+          return resolve();
+        }
         try {
           const tx = this._db.transaction(STORE_NAME, 'readwrite');
           const store = tx.objectStore(STORE_NAME);
@@ -265,7 +293,10 @@
     removeImage: function(key) {
       const cleanKey = key.startsWith('idb:') ? key.replace('idb:', '') : key;
       delete this.cache[cleanKey];
-      if (!this._db) return Promise.resolve();
+      if (!this._db) {
+        this._pendingDbOps.set(cleanKey, { type: 'del' });
+        return Promise.resolve();
+      }
       return new Promise((resolve) => {
         try {
           const tx = this._db.transaction(STORE_NAME, 'readwrite');
