@@ -323,13 +323,29 @@
       transition: var(--transition-fast);
     }
 
-    .delivery-option-card.selected .custom-radio {
+    .delivery-option-card.selected .custom-radio,
+    .payment-card.selected .custom-radio {
       border-color: var(--color-gold);
     }
 
-    .delivery-option-card.selected .custom-radio::after {
+    .delivery-option-card.selected .custom-radio::after,
+    .payment-card.selected .custom-radio::after {
       opacity: 1;
       transform: scale(1);
+    }
+
+    #methodWhatsAppCard.selected {
+      border-color: #25D366;
+      background: rgba(37, 211, 102, 0.04);
+      box-shadow: 0 4px 20px rgba(37, 211, 102, 0.16);
+    }
+
+    #methodWhatsAppCard.selected .custom-radio {
+      border-color: #25D366;
+    }
+
+    #methodWhatsAppCard.selected .custom-radio::after {
+      background: #25D366;
     }
 
     .delivery-name {
@@ -1153,10 +1169,11 @@
               Sélectionnez votre moyen de paiement Mobile Money préféré en Côte d'Ivoire.
             </p>
 
-            <div class="payment-methods-grid">
+            <div class="payment-methods-grid" role="radiogroup" aria-label="Moyen de paiement">
               
               <!-- Wave Option -->
-              <div class="payment-card selected" id="methodWaveCard" onclick="selectPaymentMethod('wave')">
+              <div class="payment-card selected" id="methodWaveCard" role="radio" aria-checked="true" tabindex="0" onclick="selectPaymentMethod('wave')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectPaymentMethod('wave');}">
+                <input type="radio" name="paymentMethodRadio" id="radioPayWave" value="wave" checked style="position:absolute;opacity:0;pointer-events:none;width:0;height:0;" tabindex="-1">
                 <div class="payment-card-header">
                   <div class="payment-brand-left">
                     <div class="payment-icon-box payment-icon-wave">🌊</div>
@@ -1172,15 +1189,16 @@
                   <p style="font-size: var(--text-xs); color: var(--color-text-muted); margin-bottom: var(--space-3);">
                     En cliquant sur « Confirmer et Payer », vous serez redirigé vers l'application sécurisée Wave pour valider le montant exact.
                   </p>
-                  <div class="form-group payment-phone-input-wrap">
+                  <div class="form-group payment-phone-input-wrap" onclick="event.stopPropagation()">
                     <label class="form-label" for="wavePhone">Votre numéro de compte Wave</label>
-                    <input type="tel" id="wavePhone" class="form-input" placeholder="Ex: 07 88 00 11 22">
+                    <input type="tel" id="wavePhone" class="form-input" placeholder="Ex: 07 58 60 52 73">
                   </div>
                 </div>
               </div>
 
               <!-- Orange Money Option -->
-              <div class="payment-card" id="methodOMCard" onclick="selectPaymentMethod('orangeMoney')">
+              <div class="payment-card" id="methodOMCard" role="radio" aria-checked="false" tabindex="0" onclick="selectPaymentMethod('orangeMoney')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectPaymentMethod('orangeMoney');}">
+                <input type="radio" name="paymentMethodRadio" id="radioPayOM" value="orangeMoney" style="position:absolute;opacity:0;pointer-events:none;width:0;height:0;" tabindex="-1">
                 <div class="payment-card-header">
                   <div class="payment-brand-left">
                     <div class="payment-icon-box payment-icon-om">🟠</div>
@@ -1196,15 +1214,16 @@
                   <p style="font-size: var(--text-xs); color: var(--color-text-muted); margin-bottom: var(--space-3);">
                     Vous serez redirigé vers le portail officiel sécurisé Orange Money pour autoriser le prélèvement.
                   </p>
-                  <div class="form-group payment-phone-input-wrap">
+                  <div class="form-group payment-phone-input-wrap" onclick="event.stopPropagation()">
                     <label class="form-label" for="omPhone">Votre numéro Orange Money</label>
-                    <input type="tel" id="omPhone" class="form-input" placeholder="Ex: 07 88 00 11 22">
+                    <input type="tel" id="omPhone" class="form-input" placeholder="Ex: 07 58 60 52 73">
                   </div>
                 </div>
               </div>
 
               <!-- WhatsApp Option -->
-              <div class="payment-card" id="methodWhatsAppCard" onclick="selectPaymentMethod('whatsapp')">
+              <div class="payment-card" id="methodWhatsAppCard" role="radio" aria-checked="false" tabindex="0" onclick="selectPaymentMethod('whatsapp')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectPaymentMethod('whatsapp');}">
+                <input type="radio" name="paymentMethodRadio" id="radioPayWhatsApp" value="whatsapp" style="position:absolute;opacity:0;pointer-events:none;width:0;height:0;" tabindex="-1">
                 <div class="payment-card-header">
                   <div class="payment-brand-left">
                     <div class="payment-icon-box payment-icon-wa">💬</div>
@@ -1217,9 +1236,12 @@
                 </div>
 
                 <div class="payment-card-body">
-                  <p style="font-size: var(--text-xs); color: var(--color-text-muted);">
-                    Votre panier sera transmis pré-rempli sur WhatsApp à notre conseillère de vente à Abidjan (+225 07 99 10 81 08).
+                  <p style="font-size: var(--text-xs); color: var(--color-text-muted); margin-bottom: var(--space-2);">
+                    Votre panier sera transmis pré-rempli sur WhatsApp à notre conseillère de vente à Abidjan (<strong>+225 07 58 60 52 73</strong>).
                   </p>
+                  <a href="https://wa.me/message/7WLTTOQEZZJPC1" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size: var(--text-xs); color: #166534; font-weight: 700; text-decoration: underline;">
+                    💬 Ouvrir directement notre compte WhatsApp Business
+                  </a>
                 </div>
               </div>
 
@@ -1475,25 +1497,31 @@
        ===================================================== -->
   <div class="payment-modal-overlay" id="payment-confirmation-modal">
     <div class="payment-modal-box">
-      <div style="width: 68px; height: 68px; border-radius: 50%; background: rgba(201, 168, 76, 0.15); display: flex; align-items: center; justify-content: center; margin: 0 auto var(--space-4); font-size: 30px;">
+      <div id="paymentModalIcon" style="width: 68px; height: 68px; border-radius: 50%; background: rgba(201, 168, 76, 0.15); display: flex; align-items: center; justify-content: center; margin: 0 auto var(--space-4); font-size: 30px;">
         💳
       </div>
 
-      <h2 style="font-family: var(--font-display); font-size: var(--text-2xl); color: var(--color-black); margin-bottom: var(--space-2);">
+      <h2 id="paymentModalTitle" style="font-family: var(--font-display); font-size: var(--text-2xl); color: var(--color-black); margin-bottom: var(--space-2);">
         Paiement en cours...
       </h2>
       
-      <p style="font-size: var(--text-sm); color: var(--color-text-muted); line-height: 1.6; margin-bottom: var(--space-6);">
+      <p id="paymentModalDesc" style="font-size: var(--text-sm); color: var(--color-text-muted); line-height: 1.6; margin-bottom: var(--space-4);">
         Une fenêtre sécurisée s'est ouverte pour effectuer le paiement via <strong class="payment-method-name" style="color: var(--color-black);">Wave</strong>.<br>
         Une fois votre transaction approuvée dans l'application, cliquez sur le bouton ci-dessous pour valider votre commande.
       </p>
+
+      <div style="margin-bottom: var(--space-5);">
+        <a id="paymentModalReopenLink" href="#" target="_blank" rel="noopener noreferrer" style="display:none; font-size: 12px; font-weight: 700; color: var(--color-green-deep); text-decoration: underline;">
+          🔗 Ouvrir / rouvrir la fenêtre de validation
+        </a>
+      </div>
 
       <div style="display: flex; flex-direction: column; gap: var(--space-3);">
         <button type="button" class="btn btn-primary btn-lg" style="width: 100%;" onclick="confirmPaymentSuccess()">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="20 6 9 17 4 12"></polyline>
           </svg>
-          J'ai effectué le paiement
+          <span id="paymentModalConfirmText">J'ai effectué le paiement</span>
         </button>
 
         <button type="button" class="btn btn-ghost" onclick="closePaymentModal()">
@@ -1602,10 +1630,13 @@
               📍 Cocody Deux-Plateaux Vallons, Abidjan
             </li>
             <li style="font-size: var(--text-sm); color: rgba(245, 240, 232, 0.8);">
-              📞 +225 07 88 00 11 22
+              📞 <a href="tel:+2250758605273" style="color:inherit;text-decoration:none;">+225 07 58 60 52 73</a>
             </li>
             <li style="font-size: var(--text-sm); color: rgba(245, 240, 232, 0.8);">
-              ✉️ contact@amabellepeau.ci
+              ✉️ <a href="mailto:amabellepeau@gmail.com" style="color:inherit;text-decoration:none;">amabellepeau@gmail.com</a>
+            </li>
+            <li style="font-size: var(--text-sm); margin-top: 6px;">
+              <a href="https://wa.me/message/7WLTTOQEZZJPC1" target="_blank" rel="noopener noreferrer" style="color:#25D366;font-weight:700;text-decoration:underline;">💬 WhatsApp Business</a>
             </li>
           </ul>
         </div>
@@ -2124,9 +2155,32 @@
     function selectPaymentMethod(method) {
       selectedPayment = method;
 
-      document.getElementById('methodWaveCard').classList.toggle('selected', method === 'wave');
-      document.getElementById('methodOMCard').classList.toggle('selected', method === 'orangeMoney');
-      document.getElementById('methodWhatsAppCard').classList.toggle('selected', method === 'whatsapp');
+      const cards = {
+        wave: document.getElementById('methodWaveCard'),
+        orangeMoney: document.getElementById('methodOMCard'),
+        whatsapp: document.getElementById('methodWhatsAppCard')
+      };
+      const radios = {
+        wave: document.getElementById('radioPayWave'),
+        orangeMoney: document.getElementById('radioPayOM'),
+        whatsapp: document.getElementById('radioPayWhatsApp')
+      };
+
+      Object.keys(cards).forEach((k) => {
+        const isSel = k === method;
+        if (cards[k]) {
+          cards[k].classList.toggle('selected', isSel);
+          cards[k].setAttribute('aria-checked', isSel ? 'true' : 'false');
+        }
+        if (radios[k]) {
+          radios[k].checked = isSel;
+        }
+      });
+
+      const submitBtnText = document.getElementById('submitPaymentBtnText');
+      if (submitBtnText) {
+        submitBtnText.textContent = method === 'whatsapp' ? 'Commander via WhatsApp' : 'Confirmer et Payer';
+      }
     }
 
     // Execute Payment with payments.js
@@ -2140,14 +2194,15 @@
         discount: discountAmount,
         promoCode: currentPromo ? currentPromo.code : null,
         total,
-        customerName: `${orderInfo.prenom} ${orderInfo.nom}`,
+        customerName: `${orderInfo.prenom} ${orderInfo.nom}`.trim(),
         phone: orderInfo.phone,
         address: `${orderInfo.commune}, ${orderInfo.quartier} (${orderInfo.landmark})`,
         deliveryMethod: selectedDelivery.label,
+        deliveryFee: selectedDelivery.cost,
         items: cart.map(i => ({
           name: i.name,
-          qty: i.quantity,
-          price: i.price
+          qty: Number(i.quantity || i.qty || 1),
+          price: Number(i.price || 0)
         }))
       };
 
@@ -2157,8 +2212,12 @@
       if (typeof initiatePayment === 'function') {
         initiatePayment(selectedPayment, orderData);
       } else {
-        // Fallback if payments.js not loaded
-        window.open('https://pay.wave.com/m/M_ci_1F_--SCMirUC/c/ci/', '_blank');
+        const fallbackUrl = selectedPayment === 'whatsapp'
+          ? `https://wa.me/2250758605273?text=${encodeURIComponent('Bonjour AMABELLEPEAU, commande ' + orderNumber)}`
+          : (selectedPayment === 'orangeMoney'
+            ? 'https://multi.app.orange-money.com/app/v1/kapptivate/qrcode/odyssee/?id=codgen51-68692f6d78d84349b91a11cc1bcaa701&v=1'
+            : 'https://pay.wave.com/m/M_ci_1F_--SCMirUC/c/ci/');
+        window.open(fallbackUrl, '_blank', 'noopener');
         const modal = document.getElementById('payment-confirmation-modal');
         if (modal) modal.classList.add('active');
       }
@@ -2305,7 +2364,7 @@
       if (custWaBtn && registeredOrder && typeof OrderInvoiceEngine !== 'undefined') {
         custWaBtn.href = OrderInvoiceEngine.buildCustomerWhatsAppUrl(registeredOrder);
       } else if (custWaBtn) {
-        custWaBtn.href = `https://wa.me/2250799108108?text=${encodeURIComponent('Bonjour, voici ma commande ' + confirmedOrderData.orderNumber + ' - Facture: ' + window.location.origin + '/' + invoiceUrl)}`;
+        custWaBtn.href = `https://wa.me/2250758605273?text=${encodeURIComponent('Bonjour, voici ma commande ' + confirmedOrderData.orderNumber + ' - Facture: ' + window.location.origin + '/' + invoiceUrl)}`;
       }
 
       // Clear cart & promo from LocalStorage
@@ -2350,6 +2409,13 @@
     // Initialize on page load
     window.addEventListener('DOMContentLoaded', () => {
       loadCartData();
+      const params = new URLSearchParams(window.location.search);
+      const pm = params.get('payment') || params.get('method');
+      if (pm === 'whatsapp' || pm === 'orangeMoney' || pm === 'wave') {
+        selectPaymentMethod(pm);
+      } else {
+        selectPaymentMethod(selectedPayment);
+      }
     });
     window.addEventListener('abp_partners_updated', () => {
       if (currentPromo && currentPromo.code && typeof AdminStore !== 'undefined' && typeof AdminStore.validatePromoCode === 'function') {

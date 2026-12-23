@@ -130,7 +130,7 @@
         recurrence: data.recurrence || 'none',
         recurrenceLabel: recurrenceLabels[data.recurrence] || 'Commande unique',
         customerName: data.customerName || 'Client Partenaire',
-        customerPhone: data.customerPhone || '+225 07 00 00 00 00',
+        customerPhone: data.customerPhone || '+225 07 58 60 52 73',
         customerAddress: data.customerAddress || 'Abidjan, Côte d\'Ivoire',
         notes: data.notes || '',
         status: 'pending',

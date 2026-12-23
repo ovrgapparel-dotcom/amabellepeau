@@ -3,7 +3,7 @@
  * ====================================================
  * Payment gateway links and handlers for Wave, Orange Money, and WhatsApp.
  * Direct merchant QR/redirect links for Abidjan, Côte d'Ivoire.
- * Recipient phone: +225 07 99 10 81 08
+ * Recipient phone: +225 07 58 60 52 73
  */
 
 const PAYMENT_CONFIG = {
@@ -42,8 +42,8 @@ const PAYMENT_CONFIG = {
     name: 'WhatsApp Business',
     label: 'Commander & Valider via WhatsApp',
     description: 'Finalisez directement votre commande avec notre conseiller sur WhatsApp',
-    link: 'https://wa.me/2250799108108',
-    phone: '+2250799108108',
+    link: 'https://wa.me/message/7WLTTOQEZZJPC1',
+    phone: '+2250758605273',
     color: '#25D366',
     icon: '💬',
     logo: 'WA',
@@ -72,18 +72,18 @@ function initiatePayment(method, orderData) {
     }));
   } catch (e) {}
 
-  // For WhatsApp, build pre-filled message
+  let targetUrl = config.link;
+  // For WhatsApp, build pre-filled message sent to official WhatsApp Business number
   if (method === 'whatsapp') {
-    const message = buildWhatsAppMessage(orderData);
-    const whatsappLink = `https://wa.me/2250799108108?text=${encodeURIComponent(message)}`;
-    window.open(whatsappLink, '_blank');
-  } else {
-    // For Wave and Orange Money, open the merchant payment gateway link
-    window.open(config.link, '_blank');
+    const message = buildWhatsAppMessage({ ...orderData, paymentLabel: config.name });
+    const phoneDigits = String(config.phone || '+2250758605273').replace(/[^0-9]/g, '');
+    targetUrl = `https://wa.me/${phoneDigits}?text=${encodeURIComponent(message)}`;
   }
 
+  window.open(targetUrl, '_blank', 'noopener');
+
   // Show the payment confirmation UI prompt
-  showPaymentConfirmationPrompt(method, orderData);
+  showPaymentConfirmationPrompt(method, orderData, targetUrl);
 }
 
 /**
@@ -113,10 +113,40 @@ Merci de me confirmer la disponibilité et le créneau de livraison ! ✨`;
 /**
  * Shows modal prompting user to confirm they've completed payment.
  */
-function showPaymentConfirmationPrompt(method, orderData) {
+function showPaymentConfirmationPrompt(method, orderData, targetUrl) {
   const config = PAYMENT_CONFIG[method] || PAYMENT_CONFIG.whatsapp;
   const modal = document.getElementById('payment-confirmation-modal');
   if (modal) {
+    const iconEl = modal.querySelector('#paymentModalIcon');
+    const titleEl = modal.querySelector('#paymentModalTitle');
+    const descEl = modal.querySelector('#paymentModalDesc');
+    const confirmBtnTextEl = modal.querySelector('#paymentModalConfirmText');
+    const reopenEl = modal.querySelector('#paymentModalReopenLink');
+
+    if (method === 'whatsapp') {
+      if (iconEl) iconEl.textContent = '💬';
+      if (titleEl) titleEl.textContent = 'Commande prête sur WhatsApp !';
+      if (descEl) {
+        descEl.innerHTML = 'Une fenêtre WhatsApp s\'est ouverte avec votre panier pré-rempli vers notre conseillère (<strong style="color: var(--color-black);">+225 07 58 60 52 73</strong>).<br>Envoyez le message puis cliquez sur le bouton ci-dessous pour enregistrer votre commande et obtenir votre facture PDF.';
+      }
+      if (confirmBtnTextEl) confirmBtnTextEl.textContent = 'J\'ai envoyé ma commande sur WhatsApp';
+      if (reopenEl) {
+        reopenEl.href = targetUrl || config.link;
+        reopenEl.style.display = 'inline-flex';
+      }
+    } else {
+      if (iconEl) iconEl.textContent = '💳';
+      if (titleEl) titleEl.textContent = 'Paiement en cours...';
+      if (descEl) {
+        descEl.innerHTML = `Une fenêtre sécurisée s'est ouverte pour effectuer le paiement via <strong class="payment-method-name" style="color: var(--color-black);">${config.name}</strong>.<br>Une fois votre transaction approuvée dans l'application, cliquez sur le bouton ci-dessous pour valider votre commande.`;
+      }
+      if (confirmBtnTextEl) confirmBtnTextEl.textContent = 'J\'ai effectué le paiement';
+      if (reopenEl) {
+        reopenEl.href = targetUrl || config.link;
+        reopenEl.style.display = 'inline-flex';
+      }
+    }
+
     const nameEl = modal.querySelector('.payment-method-name');
     if (nameEl) nameEl.textContent = config.name;
     modal.classList.add('active');

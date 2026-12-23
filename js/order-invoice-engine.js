@@ -9,8 +9,8 @@
   'use strict';
 
   const STORAGE_KEY = 'abp_admin_orders';
-  const ADMIN_PHONE = '+2250799108108';
-  const ADMIN_EMAIL = 'contact@amabellepeau.ci';
+  const ADMIN_PHONE = '+2250758605273';
+  const ADMIN_EMAIL = 'amabellepeau@gmail.com';
 
   // Merchant directory for routing alerts
   const MERCHANT_DIRECTORY = {
@@ -26,8 +26,8 @@
       id: 'merch-amabellebarbe',
       name: 'AMABELLEBARBE Homme',
       owner: 'Direction AMABELLEPEAU',
-      phone: '+2250799108108',
-      email: 'contact@amabellebarbe.ci',
+      phone: '+2250758605273',
+      email: 'amabellepeau@gmail.com',
       commune: 'Marcory Zone 4, Abidjan'
     },
     'amafleurdepeau': {
@@ -435,7 +435,7 @@ Nous vous remercions pour votre fidélité.
 Cordialement,
 L'équipe AMABELLEPEAU
 Abidjan, Côte d'Ivoire
-Tél : +225 07 99 10 81 08
+Tél : +225 07 58 60 52 73
 https://amabellepeau.vercel.app`;
 
       const to = order.email ? encodeURIComponent(order.email) : '';
@@ -455,7 +455,7 @@ https://amabellepeau.vercel.app`;
             id: dynamic.id,
             name: dynamic.name,
             owner: dynamic.owner || dynamic.name,
-            phone: dynamic.phone || dynamic.waveNumber || '+225 07 99 10 81 08',
+            phone: dynamic.phone || dynamic.waveNumber || '+225 07 58 60 52 73',
             email: dynamic.email || ADMIN_EMAIL,
             commune: dynamic.commune || 'Abidjan'
           };
