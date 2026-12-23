@@ -2404,18 +2404,18 @@
               
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3);margin-bottom:var(--space-3);">
                 <div>
-                  <label style="display:block;font-size:11px;font-weight:700;color:var(--color-gold);text-transform:uppercase;margin-bottom:4px;">Nom &amp; Prénoms *</label>
-                  <input type="text" id="subInputName" class="form-input" placeholder="ex: Awa Konan" required style="background:rgba(0,0,0,0.3);border-color:rgba(201,168,76,0.3);color:#fff;width:100%;padding:10px 14px;border-radius:var(--radius-md);">
+                  <label style="display:block;font-size:11px;font-weight:700;color:var(--color-gold);text-transform:uppercase;margin-bottom:4px;">Nom &amp; Prénoms (optionnel)</label>
+                  <input type="text" id="subInputName" class="form-input" placeholder="ex: Awa Konan" style="background:rgba(0,0,0,0.3);border-color:rgba(201,168,76,0.3);color:#fff;width:100%;padding:10px 14px;border-radius:var(--radius-md);">
                 </div>
                 <div>
                   <label style="display:block;font-size:11px;font-weight:700;color:var(--color-gold);text-transform:uppercase;margin-bottom:4px;">WhatsApp / Mobile *</label>
-                  <input type="tel" id="subInputPhone" class="form-input" placeholder="+225 07..." required style="background:rgba(0,0,0,0.3);border-color:rgba(201,168,76,0.3);color:#fff;width:100%;padding:10px 14px;border-radius:var(--radius-md);">
+                  <input type="tel" id="subInputPhone" class="form-input" placeholder="+225 07 58 60 52 73" required style="background:rgba(0,0,0,0.3);border-color:rgba(201,168,76,0.3);color:#fff;width:100%;padding:10px 14px;border-radius:var(--radius-md);">
                 </div>
               </div>
 
               <div style="margin-bottom:var(--space-4);">
-                <label style="display:block;font-size:11px;font-weight:700;color:var(--color-gold);text-transform:uppercase;margin-bottom:4px;">Adresse Email *</label>
-                <input type="email" id="subInputEmail" class="form-input" placeholder="votre.email@domaine.com" required style="background:rgba(0,0,0,0.3);border-color:rgba(201,168,76,0.3);color:#fff;width:100%;padding:10px 14px;border-radius:var(--radius-md);">
+                <label style="display:block;font-size:11px;font-weight:700;color:var(--color-gold);text-transform:uppercase;margin-bottom:4px;">Adresse Email (optionnel)</label>
+                <input type="email" id="subInputEmail" class="form-input" placeholder="votre.email@domaine.com" style="background:rgba(0,0,0,0.3);border-color:rgba(201,168,76,0.3);color:#fff;width:100%;padding:10px 14px;border-radius:var(--radius-md);">
               </div>
 
               <div style="margin-bottom:var(--space-5);">
@@ -2441,7 +2441,10 @@
                 <div style="color:var(--color-gold);font-weight:700;font-size:13px;margin-bottom:4px;">🎉 Félicitations, vous êtes membre privilégié(e) !</div>
                 <div style="font-size:12px;color:rgba(255,255,255,0.9);">Votre code réduction de -10% :</div>
                 <div style="font-family:monospace;font-size:18px;font-weight:800;color:#fff;letter-spacing:2px;margin:6px 0;background:#0D1A0D;padding:6px;border-radius:4px;display:inline-block;">AMABELLE10</div>
-                <div style="font-size:11px;color:rgba(255,255,255,0.65);">Valable sur votre première commande à Abidjan &amp; Intérieur.</div>
+                <div style="font-size:11px;color:rgba(255,255,255,0.75);margin-bottom:10px;">Redirection vers notre Chaîne WhatsApp Officielle en cours...</div>
+                <a href="https://whatsapp.com/channel/0029Vb9c6bnCsU9SrEBMDh2l" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;background:#25D366;color:#fff;font-weight:700;font-size:12px;padding:8px 16px;border-radius:999px;text-decoration:none;">
+                  💬 Rejoindre la Chaîne WhatsApp AMABELLEPEAU
+                </a>
               </div>
             </form>
 
@@ -2784,32 +2787,58 @@
     }
 
     // VIP Subscription Handler
+    const VIP_WHATSAPP_CHANNEL_URL = 'https://whatsapp.com/channel/0029Vb9c6bnCsU9SrEBMDh2l';
+
     function handleVipSubscriptionSubmit(e) {
       e.preventDefault();
-      const name = document.getElementById('subInputName').value;
-      const email = document.getElementById('subInputEmail').value;
-      const phone = document.getElementById('subInputPhone').value;
+      const nameInput = document.getElementById('subInputName');
+      const emailInput = document.getElementById('subInputEmail');
+      const phoneInput = document.getElementById('subInputPhone');
+
+      const rawPhone = (phoneInput ? phoneInput.value : '').trim();
+      const phoneDigits = rawPhone.replace(/[^0-9]/g, '');
+      if (phoneDigits.length < 8) {
+        showToast('Veuillez saisir un numéro WhatsApp / Mobile valide.', 'Numéro requis');
+        if (phoneInput) phoneInput.focus();
+        return;
+      }
+
+      const name = ((nameInput ? nameInput.value : '').trim()) || 'Membre Privilégié';
+      const email = (emailInput ? emailInput.value : '').trim();
       const checkedBoxes = Array.from(document.querySelectorAll('input[name="subInterest"]:checked')).map(cb => cb.value);
       const interest = checkedBoxes.length > 0 ? checkedBoxes.join(', ') : 'Catalogue complet';
 
+      let alreadyMember = false;
       if (typeof AdminStore !== 'undefined') {
         const res = AdminStore.addSubscriber({
           name: name,
           email: email,
-          phone: phone,
+          phone: rawPhone,
           interest: interest
         });
-        if (res.success === false) {
-          showToast(res.message, 'Information');
-          return;
+        if (res && res.success === false) {
+          if (res.reason === 'missing_phone') {
+            showToast(res.message, 'Information');
+            return;
+          }
+          alreadyMember = true;
         }
       }
 
-      // Show reward box
+      // Show reward box & redirect to official WhatsApp Channel
       const box = document.getElementById('vipCodeRewardBox');
       if (box) box.style.display = 'block';
 
-      showToast(`Bienvenue dans le Cercle VIP ${name} ! Votre code -10% : AMABELLE10`, 'Inscription Confirmée');
+      showToast(
+        alreadyMember
+          ? 'Vous êtes déjà membre ! Redirection vers notre Chaîne WhatsApp...'
+          : `Bienvenue dans le Cercle VIP ! Code -10% : AMABELLE10. Redirection vers notre Chaîne WhatsApp...`,
+        'Inscription Confirmée'
+      );
+
+      setTimeout(() => {
+        window.location.assign(VIP_WHATSAPP_CHANNEL_URL);
+      }, 900);
     }
 
     // State Variables

@@ -3306,19 +3306,38 @@ ${sales.length > 0 ? `🧾 *Détail des dernières commandes suivies (${activeSa
   },
   addSubscriber: function(sub) {
     const list = this.getSubscribers();
-    // Check duplicate by email
-    const existing = list.find(s => s.email.toLowerCase() === sub.email.toLowerCase());
-    if (existing) {
-      return { success: false, message: 'Cette adresse email est déjà inscrite à notre Cercle Beauté.' };
+    const cleanPhone = String(sub.phone || '').trim();
+    const cleanEmail = String(sub.email || '').trim().toLowerCase();
+    const phoneDigits = cleanPhone.replace(/[^0-9]/g, '').slice(-10);
+
+    if (!phoneDigits || phoneDigits.length < 8) {
+      return { success: false, reason: 'missing_phone', message: 'Veuillez entrer un numéro WhatsApp / Mobile valide.' };
     }
-    sub.id = 'sub-' + Date.now();
-    sub.subscribedAt = new Date().toLocaleDateString('fr-FR', {
-      day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+
+    const existing = list.find(s => {
+      const sDigits = String(s.phone || '').replace(/[^0-9]/g, '').slice(-10);
+      if (phoneDigits && sDigits && sDigits === phoneDigits) return true;
+      if (cleanEmail && s.email && String(s.email).trim().toLowerCase() === cleanEmail) return true;
+      return false;
     });
-    sub.status = 'active';
-    list.unshift(sub);
+    if (existing) {
+      return { success: false, reason: 'duplicate', message: 'Ce numéro WhatsApp est déjà inscrit à notre Cercle Beauté.' };
+    }
+
+    const newSub = {
+      ...sub,
+      id: 'sub-' + Date.now(),
+      name: String(sub.name || '').trim() || 'Membre Privilégié',
+      phone: cleanPhone,
+      email: cleanEmail,
+      subscribedAt: new Date().toLocaleDateString('fr-FR', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      }),
+      status: 'active'
+    };
+    list.unshift(newSub);
     this.saveSubscribers(list);
-    return { success: true, subscriber: sub };
+    return { success: true, subscriber: newSub };
   },
   deleteSubscriber: function(id) {
     try {
