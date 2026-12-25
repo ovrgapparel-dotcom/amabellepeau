@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Foire Aux Questions (FAQ) — AMABELLEPEAU</title>
+  <meta name="description" content="Réponses aux questions fréquentes sur les commandes, paiements Wave & Orange Money, livraisons à Abidjan, soins naturels et Programme Ambassadeur AMABELLEPEAU.">
+  <link rel="icon" type="image/png" href="assets/icons/brand-logo.png">
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="manifest" href="/manifest.json">
+  <style>
+    .faq-hero {
+      background: var(--gradient-hero);
+      color: var(--color-cream);
+      padding: calc(var(--nav-height) + var(--space-12)) 0 var(--space-10);
+      border-bottom: 2px solid rgba(201, 168, 76, 0.35);
+      text-align: center;
+    }
+    .faq-hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.9rem, 3.8vw, 2.85rem);
+      color: #FFFFFF;
+      margin: var(--space-3) 0;
+    }
+    .faq-controls {
+      max-width: 900px;
+      margin: var(--space-8) auto var(--space-6);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .faq-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .faq-tab-btn {
+      padding: 8px 16px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--color-border);
+      background: #FFFFFF;
+      color: var(--color-text);
+      font-size: var(--text-xs);
+      font-weight: 700;
+      cursor: pointer;
+      transition: var(--transition-fast);
+    }
+    .faq-tab-btn.active,
+    .faq-tab-btn:hover {
+      background: var(--color-green);
+      border-color: var(--color-green);
+      color: #FFFFFF;
+    }
+    .faq-list {
+      max-width: 900px;
+      margin: 0 auto var(--space-12);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+    .faq-group-title {
+      font-family: var(--font-display);
+      font-size: var(--text-xl);
+      color: var(--color-green-deep);
+      margin: var(--space-6) 0 var(--space-2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .faq-item {
+      background: #FFFFFF;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      transition: var(--transition-fast);
+    }
+    .faq-item[open] {
+      border-color: var(--color-gold);
+      box-shadow: var(--shadow-sm);
+    }
+    .faq-item summary {
+      list-style: none;
+      padding: 16px 20px;
+      font-weight: 700;
+      font-size: var(--text-sm);
+      color: var(--color-black);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-chevron {
+      color: var(--color-gold-dark);
+      font-size: 18px;
+      transition: transform 0.2s ease;
+      flex-shrink: 0;
+    }
+    .faq-item[open] .faq-chevron {
+      transform: rotate(45deg);
+    }
+    .faq-answer {
+      padding: 0 20px 18px;
+      font-size: var(--text-sm);
+      color: var(--color-text-muted);
+      line-height: 1.75;
+      border-top: 1px dashed rgba(201, 168, 76, 0.25);
+      padding-top: 12px;
+    }
+    .faq-answer ul {
+      padding-left: 20px;
+      margin-top: 8px;
+    }
+    .faq-answer li { margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <header class="navbar" id="mainNavbar">
+    <div class="container">
+      <a href="index.html" class="navbar-brand">
+        <img src="assets/icons/brand-logo.png" onerror="this.src='assets/icons/logo.png'" alt="AMABELLEPEAU Logo" class="navbar-logo">
+        <span class="navbar-brand-text">AMABELLE<span>PEAU</span></span>
+      </a>
+      <nav class="navbar-nav">
+        <a href="index.html" class="navbar-link">Accueil</a>
+        <a href="catalogue.html" class="navbar-link">Catalogue</a>
+        <a href="apropos.html" class="navbar-link">À Propos</a>
+        <a href="faq.html" class="navbar-link active">FAQ</a>
+      </nav>
+      <div class="navbar-actions">
+        <a href="panier.html" class="nav-icon-btn" title="Mon Panier">🛒</a>
+        <a href="compte.html" class="nav-icon-btn" title="Mon Compte Client">👤</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="faq-hero">
+    <div class="container">
+      <span class="tag tag-gold">Questions &amp; Réponses</span>
+      <h1>Foire Aux Questions (FAQ)</h1>
+      <p style="color:rgba(245,240,232,0.85);font-size:var(--text-sm);max-width:680px;margin:0 auto;">
+        Toutes les réponses sur nos soins naturels, les commandes en Côte d'Ivoire, la livraison et le Programme Partenaire Vendeur &amp; Ambassadeur.
+      </p>
+    </div>
+  </section>
+
+  <main class="container">
+    <div class="faq-controls">
+      <input type="search" id="faqSearchInput" class="form-input" placeholder="🔍 Rechercher une question (Wave, livraison, commission, rupture de stock...)" oninput="filterFaqItems()" style="max-width:560px;margin:0 auto;width:100%;">
+      <div class="faq-tabs">
+        <button type="button" class="faq-tab-btn active" onclick="setFaqCategory('all', this)">Toutes</button>
+        <button type="button" class="faq-tab-btn" onclick="setFaqCategory('commandes', this)">Commandes &amp; Paiement</button>
+        <button type="button" class="faq-tab-btn" onclick="setFaqCategory('produits', this)">Soins &amp; Qualité</button>
+        <button type="button" class="faq-tab-btn" onclick="setFaqCategory('ambassadeurs', this)">Vendeurs &amp; Ambassadeurs (15%)</button>
+      </div>
+    </div>
+
+    <div class="faq-list" id="faqContainer">
+
+      <h2 class="faq-group-title" data-group="commandes">🛒 Commandes, Paiement &amp; Livraison</h2>
+
+      <details class="faq-item" data-cat="commandes" open>
+        <summary>
+          <span>Quels modes de paiement sont acceptés sur AMABELLEPEAU ?</span>
+          <span class="faq-chevron">+</span>
+        </summary>
+        <div class="faq-answer">
+          Vous pouvez régler directement via <strong>Wave Côte d'Ivoire</strong>, <strong>Orange Money CI</strong> ou transmettre votre panier pré-rempli par <strong>WhatsApp Business</strong> au <strong>+225 07 58 60 52 73</strong> afin de finaliser avec notre conseillère. Une facture PDF officielle est générée automatiquement après validation.
+        </div>
+      </details>
+
+      <details class="faq-item" data-cat="commandes">
+        <summary>
+          <span>Quels sont les délais et tarifs de livraison à Abidjan et à l'intérieur ?</span>
+          <span class="faq-chevron">+</span>
+        </summary>
+        <div class="faq-answer">
+          <ul>
+            <li><strong>Livraison Standard Abidjan :</strong> 24h à 48h ouvrées (1 500 XOF).</li>
+            <li><strong>Livraison Express Jour-Même :</strong> Moins de 4 heures pour toute commande validée avant 15h (3 000 XOF).</li>
+            <li><strong>Retrait Gratuit en Boutique :</strong> Sous 24h à notre atelier des Deux-Plateaux Vallons, Cocody (0 XOF).</li>
+            <li><strong>Intérieur &amp; Sous-région :</strong> Expédition par compagnie de transport agréée sur confirmation WhatsApp.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="faq-item" data-cat="commandes">
+        <summary>
+          <span>Comment suivre ma commande ou obtenir ma facture PDF ?</span>
+          <span class="faq-chevron">+</span>
+        </summary>
+        <div class="faq-answer">
+          À l'issue de votre commande, vous recevez votre référence <code>#ABP-...</code> et le bouton <strong>Voir la facture</strong> pour télécharger ou imprimer votre reçu PDF certifié. En vous connectant à votre <a href="compte.html" style="color:var(--color-green);font-weight:700;">Espace Client</a>, vous retrouvez également toutes vos factures et le suivi étape par étape.
+        </div>
+      </details>
+
+      <h2 class="faq-group-title" data-group="produits">🌿 Produits Naturels &amp; Conseils Beauté</h2>
+
+      <details class="faq-item" data-cat="produits">
+        <summary>
+          <span>Vos savons contiennent-ils de l'hydroquinone ou des produits décapants ?</span>
+          <span class="faq-chevron">+</span>
+        </summary>
+        <div class="faq-answer">
+          Non. Tous nos savons et soins sont formulés à 100% à base d'ingrédients végétaux (beurre de karité brut, huile de palmiste, curcuma, miel sauvage, carotte, neem, moringa) par saponification à froid, sans hydroquinone ni agents chimiques agressifs.
+        </div>
+      </details>
+
+      <details class="faq-item" data-cat="produits">
+        <summary>
+          <span>Comment éviter une rupture de stock sur mes commandes clients ou réassorts ?</span>
+          <span class="faq-chevron">+</span>
+        </summary>
+        <div class="faq-answer">
+          Les stocks sont gérés en direct sur la boutique en ligne. Si un produit est temporairement indisponible, il est automatiquement marqué « Épuisé » et la commande ne peut pas être validée. Pour les besoins de 5 à 500+ unités, vous pouvez configurer une <strong>Précommande / Livraison récurrente</strong> directement depuis la fiche produit avec jusqu'à -20% de remise.
+        </div>
+      </details>
+
+      <h2 class="faq-group-title" data-group="ambassadeurs">🤝 Programme Vendeur &amp; Ambassadeur (Finances, Suivi &amp; Contrat)</h2>
+
+      <details class="faq-item" data-cat="ambassadeurs" open>
+        <summary>
+          <span>Comment voir mes ventes et commissions (15%) en temps réel ?</span>
+          <span class="faq-chevron">+</span>
+        </summary>
+        <div class="faq-answer">
+          Votre Code Promo personnel est directement relié à notre système. Dès qu'une commande est validée sur la boutique en ligne avec votre code (ou via le compte client parrainé), elle est enregistrée à votre nom. En plus du suivi, vous recevez un <strong>relevé détaillé mensuel</strong> (par WhatsApp / email) avant chaque paiement, récapitulant chaque commande (date, produit, montant net et commission de 15%).
+        </div>
+      </details>
+
+      <details class="faq-item" data-cat="ambassadeurs">
+        <summary>
+          <span>Si une cliente annule sa commande, ma commission est-elle annulée ?</span>
+          <span class="faq-chevron">+</span>
+        </summary>
+        <div class="faq-answer">
+          Conformément à l'Article 3 du <a href="commission-agreement.html" target="_blank" style="color:var(--color-green);font-weight:700;">Contrat de Partenariat</a>, la commission s'applique aux ventes <strong>effectivement encaissées et livrées</strong>. Si une cliente annule sa commande avant la livraison ou si la commande est rejetée, aucune commission n'est comptabilisée puisqu'il n'y a pas eu de vente finale. En revanche, dès que le colis est remis à la cliente et payé, votre commission est définitivement acquise et garantie.
+        </div>
+      </details>
+
+      <details class="faq-item" data-cat="ambassadeurs">
+        <summary>
+          <span>En cas de léger décalage au moment de la paie (le 5 du mois), y a-t-il une notification ?</span>
+          <span class="faq-chevron">+</span>
+        </summary>
+        <div class="faq-answer">
+          Oui, absolument. Nos virements (Wave CI ou Orange Money, dès 2 000 XOF accumulés) s'effectuent au plus tard le <strong>5 de chaque mois</strong>. Si un décalage exceptionnel survient (jour férié bancaire, maintenance des serveurs Mobile Money, etc.), vous êtes systématiquement prévenu(e) en amont par message WhatsApp avec la date précise de régularisation (généralement sous 24 à 48h).
+        </div>
+      </details>
+
+      <details class="faq-item" data-cat="ambassadeurs">
+        <summary>
+          <span>Comment réagir en cas de plainte cliente (retard de livraison ou sensibilité cutanée) ?</span>
+          <span class="faq-chevron">+</span>
+        </summary>
+        <div class="faq-answer">
+          <ul>
+            <li><strong>Retard de livraison :</strong> La logistique à Abidjan est assurée par notre équipe. Il vous suffit de rassurer la cliente et de nous transférer son nom et son numéro de téléphone sur WhatsApp (<strong>+225 07 58 60 52 73</strong>) : notre service livraison prend directement le relais.</li>
+            <li><strong>Réclamation ou sensibilité cutanée :</strong> Nos formules sont 100% artisanales et naturelles, mais chaque peau est unique. En cas de réaction inhabituelle, recommandez toujours d'interrompre l'utilisation, de rincer abondamment à l'eau claire, et contactez-nous immédiatement pour proposer une solution ou un échange adapté.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="faq-item" data-cat="ambassadeurs">
+        <summary>
+          <span>Quand commence le préavis de 30 jours et vais-je toucher mes commissions déjà réalisées ?</span>
+          <span class="faq-chevron">+</span>
+        </summary>
+        <div class="faq-answer">
+          <ul>
+            <li><strong>Début du préavis :</strong> Les 30 jours de préavis débutent le <strong>jour même de la réception de votre notification écrite</strong> (un simple message envoyé sur notre WhatsApp professionnel +225 07 58 60 52 73 ou par email à amabellepeau@gmail.com suffit).</li>
+            <li><strong>Gains acquis :</strong> <strong>Oui, à 100%.</strong> Toute vente réalisée avec votre code promo et livrée avant la fin du préavis vous appartient de plein droit et sera versée lors du cycle habituel le 5 du mois.</li>
+          </ul>
+        </div>
+      </details>
+
+      <div style="text-align:center;margin-top:var(--space-6);padding:var(--space-6);background:#fff;border:1px solid var(--color-border);border-radius:var(--radius-xl);">
+        <p style="font-size:var(--text-sm);color:var(--color-text-muted);margin-bottom:var(--space-4);">
+          Une autre question ? Notre équipe à Abidjan vous répond directement :
+        </p>
+        <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
+          <a href="https://wa.me/message/7WLTTOQEZZJPC1" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="background:#25D366;border-color:#25D366;">💬 Discuter sur WhatsApp Business</a>
+          <a href="commission-agreement.html" target="_blank" class="btn btn-outline">📄 Lire le Contrat Ambassadeur</a>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="footer-brand-name">AMABELLE<span>PEAU</span></div>
+          <p class="footer-description">
+            Savons saponifiés à froid et cosmétiques 100% naturels fabriqués avec passion et authenticité à Abidjan, Côte d'Ivoire.
+          </p>
+          <div class="footer-socials" aria-label="Réseaux sociaux AMABELLEPEAU">
+            <a href="https://www.facebook.com/amabellepeau/" target="_blank" rel="noopener noreferrer" class="footer-social-btn" title="Facebook AMABELLEPEAU" aria-label="Facebook">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
+            </a>
+            <a href="https://www.instagram.com/produitsamabellepeau/" target="_blank" rel="noopener noreferrer" class="footer-social-btn" title="Instagram AMABELLEPEAU" aria-label="Instagram">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+            </a>
+            <a href="https://whatsapp.com/channel/0029Vb9c6bnCsU9SrEBMDh2l" target="_blank" rel="noopener noreferrer" class="footer-social-btn wa" title="Chaîne WhatsApp AMABELLEPEAU" aria-label="Chaîne WhatsApp">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2M12.05 3.67C14.25 3.67 16.31 4.53 17.87 6.09C19.42 7.65 20.28 9.72 20.28 11.92C20.28 16.46 16.58 20.15 12.04 20.15C10.56 20.15 9.11 19.76 7.85 19L7.55 18.83L4.43 19.65L5.26 16.61L5.06 16.29C4.24 15 3.8 13.47 3.8 11.91C3.81 7.37 7.5 3.67 12.05 3.67M9.53 7.34C9.36 7.34 9.08 7.41 8.84 7.67C8.6 7.94 7.92 8.58 7.92 9.87C7.92 11.17 8.87 12.42 9 12.6C9.13 12.78 10.87 15.44 13.53 16.59C14.16 16.86 14.66 17.03 15.05 17.15C15.68 17.35 16.26 17.32 16.71 17.25C17.22 17.18 18.27 16.61 18.49 16C18.7 15.39 18.7 14.87 18.64 14.76C18.57 14.65 18.41 14.59 18.17 14.47C17.92 14.35 16.71 13.76 16.48 13.68C16.26 13.59 16.1 13.55 15.93 13.8C15.77 14.05 15.29 14.61 15.15 14.78C15 14.95 14.86 14.97 14.62 14.85C14.37 14.73 13.58 14.47 12.65 13.64C11.92 12.99 11.43 12.18 11.29 11.93C11.14 11.69 11.27 11.55 11.4 11.43C11.51 11.32 11.65 11.14 11.77 11C11.9 10.86 11.94 10.76 12.02 10.6C12.1 10.43 12.06 10.29 12 10.17C11.94 10.05 11.46 8.86 11.25 8.37C11.06 7.89 10.86 7.96 10.71 7.95C10.56 7.95 10.39 7.94 10.22 7.94C10.05 7.94 9.77 8 9.53 8.24Z"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <div>
+          <div class="footer-heading">Liens Utiles</div>
+          <ul class="footer-links">
+            <li><a href="index.html" class="footer-link">Accueil</a></li>
+            <li><a href="catalogue.html" class="footer-link">Notre Catalogue</a></li>
+            <li><a href="apropos.html" class="footer-link">À Propos</a></li>
+            <li><a href="faq.html" class="footer-link">FAQ &amp; Aide</a></li>
+            <li><a href="conditions.html" class="footer-link">Conditions Générales</a></li>
+            <li><a href="confidentialite.html" class="footer-link">Politique de Confidentialité</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="footer-heading">Catégories</div>
+          <ul class="footer-links">
+            <li><a href="catalogue.html?categorie=savons" class="footer-link">Savons Artisanaux</a></li>
+            <li><a href="catalogue.html?categorie=huiles" class="footer-link">Huiles Pures &amp; Sérums</a></li>
+            <li><a href="catalogue.html?categorie=visage" class="footer-link">Soins du Visage</a></li>
+            <li><a href="catalogue.html?categorie=corps" class="footer-link">Soins du Corps</a></li>
+            <li><a href="catalogue.html?categorie=coffrets" class="footer-link">Coffrets &amp; Rituels</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="footer-heading">Contact &amp; Service Client</div>
+          <ul class="footer-links">
+            <li style="font-size: var(--text-sm);">📍 Abidjan, Côte d'Ivoire (Cocody &amp; Marcory)</li>
+            <li style="font-size: var(--text-sm);">📞 <a href="tel:+2250758605273" class="footer-link">+225 07 58 60 52 73</a></li>
+            <li style="font-size: var(--text-sm);">✉️ <a href="mailto:amabellepeau@gmail.com" class="footer-link">amabellepeau@gmail.com</a></li>
+            <li style="font-size: var(--text-sm);">💬 <a href="https://wa.me/message/7WLTTOQEZZJPC1" target="_blank" rel="noopener noreferrer" style="color:#25D366;font-weight:700;">WhatsApp Business</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <div>
+          <span>&copy; 2026 AMABELLEPEAU — Tous droits réservés. Abidjan, Côte d'Ivoire.</span>
+          <div class="footer-legal-links">
+            <a href="apropos.html">À Propos</a>
+            <a href="conditions.html">Conditions Générales</a>
+            <a href="confidentialite.html">Confidentialité</a>
+            <a href="faq.html">FAQ</a>
+          </div>
+        </div>
+        <div class="payment-methods">
+          <span class="payment-badge">Wave CI</span>
+          <span class="payment-badge">Orange Money</span>
+          <span class="payment-badge">WhatsApp Business</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    let activeFaqCategory = 'all';
+
+    function setFaqCategory(cat, btn) {
+      activeFaqCategory = cat;
+      document.querySelectorAll('.faq-tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      filterFaqItems();
+    }
+
+    function filterFaqItems() {
+      const q = (document.getElementById('faqSearchInput')?.value || '').trim().toLowerCase();
+      const items = document.querySelectorAll('#faqContainer .faq-item');
+      const visibleGroups = new Set();
+
+      items.forEach(item => {
+        const cat = item.getAttribute('data-cat');
+        const text = item.textContent.toLowerCase();
+        const catOk = activeFaqCategory === 'all' || cat === activeFaqCategory;
+        const textOk = !q || text.includes(q);
+        const show = catOk && textOk;
+        item.style.display = show ? 'block' : 'none';
+        if (show) visibleGroups.add(cat);
+      });
+
+      document.querySelectorAll('#faqContainer .faq-group-title').forEach(h => {
+        const grp = h.getAttribute('data-group');
+        h.style.display = visibleGroups.has(grp) ? 'flex' : 'none';
+      });
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+    }
+  </script>
+</body>
+</html>
