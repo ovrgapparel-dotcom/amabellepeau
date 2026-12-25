@@ -3,6 +3,7 @@
   "name": "amabellepeau",
   "builds": [
     { "src": "**/*.html", "use": "@vercel/static" },
+    { "src": "**/*.pdf", "use": "@vercel/static" },
     { "src": "css/**", "use": "@vercel/static" },
     { "src": "js/**", "use": "@vercel/static" },
     { "src": "assets/**", "use": "@vercel/static" },
@@ -11,6 +12,10 @@
   ],
   "routes": [
     { "src": "/catalogue", "dest": "/catalogue.html" },
+    { "src": "/apropos", "dest": "/apropos.html" },
+    { "src": "/conditions", "dest": "/conditions.html" },
+    { "src": "/confidentialite", "dest": "/confidentialite.html" },
+    { "src": "/faq", "dest": "/faq.html" },
     { "src": "/panier",    "dest": "/panier.html" },
     { "src": "/checkout",  "dest": "/checkout.html" },
     { "src": "/auth",      "dest": "/auth.html" },
